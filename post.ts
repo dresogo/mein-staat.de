@@ -6,8 +6,10 @@ import type { Post } from './bewerbung.ts';
 export function postfach(name: string, adresse: string, umgebung: NodeJS.ProcessEnv = process.env): { adresse: string; post: Post } | undefined {
   const passwort = umgebung['MAIL_PASSWORT'];
   if (!adresse || !passwort) return undefined;
+  const port = Number(umgebung['MAIL_PORT'] ?? 587);
   const versand = createTransport({
-    host: umgebung['MAIL_SERVER'] ?? 'mail.your-server.de', port: Number(umgebung['MAIL_PORT'] ?? 587), requireTLS: true,
+    host: umgebung['MAIL_SERVER'] ?? 'mail.your-server.de', port, secure: port === 465, requireTLS: true,
+    tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }, // nie unverschlüsselt und nie mit falschem Zertifikat
     auth: { user: adresse, pass: passwort },
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
   });

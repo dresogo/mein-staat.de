@@ -9,4 +9,4 @@ const post = postfach(seite.name, seite.bewerbung.postfach);
 if (!post) console.log('Bewerbungen sind aus: MAIL_PASSWORT fehlt.');
 const port = process.env['PORT'];
 webserver({ ordner: join(import.meta.dirname, 'dist'), seite, fertig: fehlendeAngaben(seite).length === 0, post })
-  .listen(port ? Number(port) : 0, () => console.log('Der Webserver läuft.'));
+  .listen({ port: port ? Number(port) : 0, ...(process.env['HOST'] ? { host: process.env['HOST'] } : {}) }, () => console.log('Der Webserver läuft.'));

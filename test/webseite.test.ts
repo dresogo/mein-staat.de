@@ -14,18 +14,19 @@ const voll: Seite = {
   bewerbung: { postfach: 'mitmachen@beispiel.test', geloeschtNach: '3 Monaten' },
 };
 const baue = (s: Seite): string => { const z = join(mkdtempSync(join(tmpdir(), 'seite-')), 'dist'); bauen(z, s); return z; };
-const seiten = (z: string): string[] => readdirSync(z).filter((d) => d.endsWith('.html')).concat('demo/index.html');
+const seiten = (z: string): string[] => readdirSync(z).filter((d) => d.endsWith('.html'));
 
 test('alle eigenen Links und Dateien gibt es, auch die Sprungmarken', () => {
   const z = baue(leer);
   for (const datei of seiten(z)) {
     const html = readFileSync(join(z, datei), 'utf8');
     for (const [, ziel = ''] of html.matchAll(/(?:href|src)="([^"]*)"/g)) {
-      if (/^(https:|mailto:)/.test(ziel) || ziel === 'bewerbung') continue; // Formular, siehe bewerbung.test.ts
+      if (/^(https:|mailto:)/.test(ziel) || ['bewerbung', 'kritik', 'vorschlag'].includes(ziel)) continue; // Formular, siehe bewerbung.test.ts
       const [pfad = '', marke] = ziel.split('#');
       const voller = pfad ? join(z, dirname(datei), pfad) : join(z, datei);
       assert.ok(existsSync(voller), `${datei}: ${ziel}`);
-      if (marke && !pfad.startsWith('demo/')) assert.match(readFileSync(voller, 'utf8'), new RegExp(`id="${marke}"`), `${datei}: ${ziel}`);
+      if (marke && !`${pfad || datei}`.startsWith('beispiel-')) // dort setzt app.js die Ansicht
+        assert.match(readFileSync(voller, 'utf8'), new RegExp(`id="${marke}"`), `${datei}: ${ziel}`);
     }
   }
 });
@@ -33,7 +34,13 @@ test('alle eigenen Links und Dateien gibt es, auch die Sprungmarken', () => {
 test('keine Seite lädt etwas von fremden Servern', () => {
   const z = baue(voll);
   for (const datei of seiten(z)) assert.doesNotMatch(readFileSync(join(z, datei), 'utf8'), /<(?:script|img|iframe)[^>]*src="https?:|<link rel="(?:stylesheet|preload|icon)"[^>]*href="https?:/);
-  for (const css of ['stil.css', 'kern/kern.min.css', 'kern/fira-sans.css']) assert.doesNotMatch(readFileSync(join(z, css), 'utf8'), /url\(["']?https?:|@import/);
+  for (const css of ['stil.css', 'beispiel/konto.css', 'kern/kern.min.css', 'kern/fira-sans.css']) assert.doesNotMatch(readFileSync(join(z, css), 'utf8'), /url\(["']?https?:|@import/);
+});
+
+test('kein Skript und kein Stil steht direkt im HTML, sonst würde der Server es blockieren', () => {
+  const z = baue(voll);
+  for (const datei of seiten(z)) assert.doesNotMatch(readFileSync(join(z, datei), 'utf8'), /<style|<script(?![^>]*src=)|\sstyle=|\son[a-z]+=/);
+  assert.match(readFileSync(join(z, '.well-known/security.txt'), 'utf8'), /^Contact: mailto:kim@beispiel\.test\nExpires: \d{4}-/);
 });
 
 test('fehlende Angaben sind sichtbar und halten Suchmaschinen fern', () => {
@@ -61,5 +68,14 @@ test('nichts gibt sich als Behörde aus: Hinweis auf jeder Seite, keine staatlic
     const html = readFileSync(join(z, datei), 'utf8');
     assert.match(html, /Privates Hobbyprojekt, kein Angebot einer Behörde/);
     assert.doesNotMatch(html, /kern-kopfzeile|Offizielle Website/);
+  }
+});
+
+test('beide Beispielkonten sind Teil der Webseite und als Beispiel erkennbar', () => {
+  const z = baue(voll);
+  for (const [datei, wer] of [['beispiel-buerger.html', 'Kim Beispiel'], ['beispiel-kommune.html', 'Stadt Musterstadt']] as const) {
+    const html = readFileSync(join(z, datei), 'utf8');
+    assert.match(html, new RegExp(`Angemeldet als ${wer}</b><span>Beispielkonto, alles darin ist erfunden`));
+    assert.match(html, /<a class="marke" href="index\.html">/);
   }
 });

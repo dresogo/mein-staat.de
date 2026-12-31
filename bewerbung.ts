@@ -13,12 +13,18 @@ export type Ansicht =
   | { schritt: 'fertig' };
 
 const MINUTE = 60_000;
-const TAG = 24 * 60 * MINUTE;
-export const GRENZEN = { codeGueltig: 15 * MINUTE, angabenGueltig: 2 * 60 * MINUTE, versuche: 5, proAdresse: 3, proAnschluss: 10, gesamt: 100, name: 100, text: 4000 };
+const STUNDE = 60 * MINUTE;
+const TAG = 24 * STUNDE;
+export const GRENZEN = { codeGueltig: 15 * MINUTE, angabenGueltig: 2 * 60 * MINUTE, versuche: 5, proAdresse: 3, proAnschluss: 10, proStunde: 30, gesamt: 100, name: 100, text: 4000 };
 
 type Vorgang = { adresse: string; code: string; versuche: number; bestaetigt: boolean; bis: number };
 
 const ADRESSE = /^[^\s@<>(),;:"\\[\]\p{Cc}]{1,64}@(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+[\p{L}\d-]{2,}$/u;
+// Viele Anbieter stellen name+irgendwas@ und name@ demselben Postfach zu.
+const postfachVon = (adresse: string): string => adresse.normalize('NFKC').toLowerCase().replace(/\+[^@]*@/, '@');
+export const gueltigeAdresse = (a: string): boolean => a.length <= 254 && ADRESSE.test(a);
+// Ohne Steuerzeichen und ohne Zeichen, die die Leserichtung umdrehen und so etwas vortäuschen.
+export const saubererText = (t: string): string => t.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]|[\u202A-\u202E\u2066-\u2069]/gu, '').trim();
 const ZU_ALT = 'Die Zeit ist abgelaufen. Bitte fordern Sie einen neuen Code an.';
 
 export class Bewerbungen {
@@ -50,9 +56,11 @@ export class Bewerbungen {
 
   async #anfordern(adresse: string, anschluss: string): Promise<Ansicht> {
     const nein = (grund: string): Ansicht => ({ schritt: 'adresse', adresse, fehler: { adresse: grund } });
-    if (adresse.length > 254 || !ADRESSE.test(adresse)) return nein('Geben Sie eine vollständige E-Mail-Adresse ein, zum Beispiel name@beispiel.de.');
-    const klein = adresse.toLowerCase();
+    if (!gueltigeAdresse(adresse)) return nein('Geben Sie eine vollständige E-Mail-Adresse ein, zum Beispiel name@beispiel.de.');
+    const klein = postfachVon(adresse);
     if (this.#versendet.length >= GRENZEN.gesamt) return nein('Heute sind keine Bewerbungen mehr möglich. Bitte versuchen Sie es morgen wieder.');
+    // Sonst könnte ein kurzer Ansturm das Formular für einen ganzen Tag sperren.
+    if (this.#versendet.filter((s) => s.um > this.#jetzt() - STUNDE).length >= GRENZEN.proStunde) return nein('Gerade bewerben sich sehr viele. Bitte versuchen Sie es in einer Stunde wieder.');
     if (this.#versendet.filter((s) => s.adresse === klein).length >= GRENZEN.proAdresse
       || this.#versendet.filter((s) => s.anschluss === anschluss).length >= GRENZEN.proAnschluss) {
       return nein('Es wurden schon mehrere Codes angefordert. Bitte versuchen Sie es morgen wieder.');
@@ -96,7 +104,7 @@ export class Bewerbungen {
     const v = this.#vorgaenge.get(id);
     if (!v?.bestaetigt) return { schritt: 'adresse', fehler: { adresse: ZU_ALT } };
     const name = nameRoh.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').trim();
-    const text = textRoh.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim();
+    const text = saubererText(textRoh);
     const fehler: Fehler = {};
     if (!name) fehler['name'] = 'Geben Sie Ihren Namen oder ein Pseudonym ein.';
     else if (name.length > GRENZEN.name) fehler['name'] = `Kürzen Sie den Namen auf höchstens ${GRENZEN.name} Zeichen.`;
@@ -116,4 +124,4 @@ export class Bewerbungen {
 }
 
 // Nur die Art des Fehlers ins Protokoll, keine Adressen oder Inhalte.
-const melde = (e: unknown): void => console.error('E-Mail nicht verschickt:', (e as { code?: string } | null)?.code ?? 'unbekannter Fehler');
+export const melde = (e: unknown): void => console.error('E-Mail nicht verschickt:', (e as { code?: string } | null)?.code ?? 'unbekannter Fehler');

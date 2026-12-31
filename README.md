@@ -4,9 +4,9 @@ Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Antrag bea
 
 **Privates Hobbyprojekt, kein Angebot einer Behörde.** Bisher arbeitet keine Kommune damit.
 
-| Aus Sicht des Vereins | Aus Sicht des Amts |
+| Angemeldet als Bürger | Angemeldet als Kommune |
 | --- | --- |
-| ![Demo: Ein Verein sieht seine offenen Aufgaben und Anträge](webseite/bilder/demo-verein.png) | ![Demo: Die Sachbearbeitung sieht, was zu prüfen ist](webseite/bilder/demo-amt.png) |
+| ![Angemeldet als Bürger: Übersicht mit offenen Aufgaben und Vorgängen](webseite/bilder/beispiel-buerger.png) | ![Angemeldet als Kommune: Fragen und Anträge, die auf die Verwaltung warten](webseite/bilder/beispiel-kommune.png) |
 
 ## Worum es geht
 
@@ -16,7 +16,7 @@ Den Anfang macht der Zuschuss für Vereine. Später sollen weitere Anträge, int
 
 ## Stand
 
-- **Fertig:** Webseite und klickbare Demo zum Vereinszuschuss, vom Antrag bis zum Verwendungsnachweis. Alle Daten und Förderregeln darin sind erfunden.
+- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen, Termine und den Vereinszuschuss. Es gibt keine echte Anmeldung, alle Daten und Förderregeln sind erfunden.
 - **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
 
 ## Ausprobieren
@@ -30,11 +30,13 @@ npm install
 npm run ansehen
 ```
 
-Danach läuft die Seite unter http://localhost:8080, die Demo unter http://localhost:8080/demo/index.html.
+Danach läuft die Seite unter http://localhost:8080, die Beispielkonten unter http://localhost:8080/beispiel-buerger.html und http://localhost:8080/beispiel-kommune.html.
 
 ## Mitarbeiten
 
 **Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
+
+Wer kein GitHub nutzt, schreibt über „Kritik am Projekt“ auf der Webseite, auch ohne Namen.
 
 **Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
 
@@ -57,9 +59,11 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 
 ## Aufbau
 
-- `demo/`: klickbare Demo. Die Regeln für den Ablauf stehen in `demo/src/model.ts`.
+- `beispiel/`: die beiden Beispielkonten. Die Regeln stehen in `beispiel/src/anfrage.ts` (Fragen und Termine) und `beispiel/src/zuschuss.ts` (Vereinszuschuss).
 - `webseite/`: Startseite, Impressum, Datenschutz
-- `bewerbung.ts`, `server.ts`, `post.ts`: Bewerbungsformular, Webserver und E-Mail-Versand
+- `bewerbung.ts`, `kritik.ts`: Ablauf und Grenzen der Formulare für Bewerbung, Kritik und Vorschläge an den Staat
+- `server.ts`, `post.ts`: Webserver und E-Mail-Versand
+- `SECURITY.md`: wie man Sicherheitslücken meldet
 - `seite.config.ts`: Adresse, Betreiber, Hoster und Löschfristen
 - `test/`: Prüfungen
 
@@ -69,7 +73,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `npm run bauen` | baut die Seite nach `dist/`, auch wenn Angaben fehlen |
 | `npm run veroeffentlichen` | baut nur, wenn alle Angaben in `seite.config.ts` stehen |
 | `npm start` | startet den Webserver mit echtem E-Mail-Versand |
-| `npm test` | prüft Typen, Links, die Regeln der Demo und die Bewerbung |
+| `npm test` | prüft Typen, Links, die Regeln der Beispielkonten und die Bewerbung |
 | `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
 
 Wie die Seite auf den Server kommt, steht in der [Anleitung für Hetzner](docs/veroeffentlichen.md).
