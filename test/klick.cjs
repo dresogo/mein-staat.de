@@ -80,12 +80,12 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     // Frage stellen, als Kommune beantworten, als Bürger den Termin buchen
     await p.locator('#kontomenue').getByText('Anliegen').click(); await h1('Alle Anliegen'); await pruefe('buerger-anliegen');
     // Suchen ohne Treffer, als Kommune zuordnen und eine Seite anlegen, dann als Bürger finden und Termin buchen
-    await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('Sperrmüll'); await knopf('Suchen');
+    await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('Grünschnitt'); await knopf('Suchen');
     await p.getByRole('heading', { name: 'Nichts gefunden' }).waitFor(); await pruefe('buerger-suche-leer');
     await p.goto(`${url}beispiel-kommune.html#anliegen`); await h1('Nicht gefunden'); await p.goto(`${url}beispiel-kommune.html#als-betreuung/start`); await h1('Einstellungen'); await pruefe('kommune-einstellungen');
     await p.getByRole('link', { name: 'Auskunftsseiten' }).click(); await h1('Anliegen'); await p.getByText('24 Mal gesucht').waitFor(); await pruefe('kommune-anliegen');
     await p.locator('[data-wort=nummernschild] select').selectOption('kfz'); await knopf('nummernschild zuordnen'); await p.locator('[data-wort=nummernschild]').waitFor({ state: 'detached' });
-    await p.locator('[data-wort="sperrmüll"] select').selectOption('neu'); await knopf('sperrmüll zuordnen'); await h1('Neue Seite');
+    await p.locator('[data-wort="grünschnitt"] select').selectOption('neu'); await knopf('grünschnitt zuordnen'); await h1('Neue Seite');
     await p.getByLabel('Link zum Onlinedienst').fill('https://boese.example/'); await knopf('Veröffentlichen');
     await p.getByText('Bitte 3 Angaben prüfen').waitFor(); await pruefe('kommune-seite-fehler'); await p.getByLabel('Thema').selectOption({ index: 3 });
     await p.getByLabel('Link zum Onlinedienst').fill(''); await p.getByLabel('Kurz erklärt').fill('Die Stadt holt <b>zweimal</b> im Jahr ab.'); await knopf('Veröffentlichen');
@@ -95,7 +95,7 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.goto(`${url}beispiel-buerger.html`); await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('nummernschild'); await p.keyboard.press('Enter');
     await p.getByRole('heading', { name: 'Das passt dazu' }).waitFor(); await pruefe('buerger-suche');
     await p.getByRole('link', { name: 'Auto an-' }).click(); await h1('Auto an-'); await pruefe('buerger-seite-auto');
-    await p.goto(`${url}beispiel-buerger.html#a-sperrmuell`); await h1('Sperrmüll'); await p.getByText('<b>zweimal</b>').waitFor();
+    await p.goto(`${url}beispiel-buerger.html#a-gruenschnitt`); await h1('Grünschnitt'); await p.getByText('<b>zweimal</b>').waitFor();
     await p.goto(`${url}beispiel-buerger.html#a-ausweis`); await h1('Personalausweis'); await pruefe('buerger-seite');
     await p.getByRole('link', { name: 'Termin buchen' }).click(); await h1('Termin im'); if (await p.getByText('Montag').count()) beanstande(name, 'Montag trotz Sperre'); await pruefe('buerger-terminwahl');
     await p.locator('.tage button').first().click(); await p.getByText('Der Termin steht auch').waitFor(); await pruefe('buerger-gebucht');
@@ -142,6 +142,41 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.goto(`${url}beispiel-buerger.html#als-verein/mm-021`); await h1('Schlagloch oder'); await p.getByText('Haben Sie das auch gesehen?').waitFor(); if (await p.getByText('Familie Beispiel').count()) beanstande(name, 'Ungeprüfter Ort ist öffentlich');
     await p.goto(`${url}beispiel-kommune.html#mm-021`); await p.getByLabel('Nachricht').fill('Die Platte liegt wieder eben.'); await knopf('Als behoben melden'); await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click();
     await p.locator('summary', { hasText: 'Ist es noch nicht' }).click(); await p.getByLabel('Was ist noch kaputt?').fill('Sie wackelt noch.'); await pruefe('mangel-behoben'); await knopf('Ans Amt zurückgeben'); await p.getByText('kümmert sich darum').waitFor();
+    // Bewohnerparkausweis: beantragen, Rückfrage, genehmigen, bezahlen
+    const zeig = (h) => p.goto(`${url}${h}`); const alsAmt = () => p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); const alsKim = () => p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click();
+    const tag = (n) => { const d = new Date(Date.now() + n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+    await zeig('beispiel-buerger.html#als-verein/antrag-parken'); await h1('Bewohnerparkausweis beantragen'); await pruefe('antrag-verein'); await p.getByRole('link', { name: 'Für mich selbst' }).click();
+    await knopf('Antrag absenden'); await p.getByText('Bitte 4 Angaben prüfen').waitFor(); await pruefe('parken-fehler');
+    await p.getByLabel('Wo wohnen Sie?').fill('Gartenstraße 5'); await p.getByLabel('Kennzeichen').fill('mu-kb 12'); await p.getByLabel('Auf wen ist').selectOption('Auf jemand anderen'); await p.getByLabel('Ab wann').fill(tag(5)); await knopf('Beispieldatei anhängen: Zulassungsbescheinigung Teil I'); await pruefe('parken-neu'); await knopf('Antrag absenden');
+    await h1('Bewohnerparkausweis'); await pruefe('parken-gestellt'); await alsAmt(); await h1('Bewohnerparkausweis'); await pruefe('amt-parken');
+    await knopf('Rückfrage senden'); await alsKim(); await p.getByLabel('Ihre Antwort').fill('Liegt bei, <i>danke</i>.'); await knopf('Beispieldatei anhängen: Bestätigung der dauerhaften Nutzung'); await pruefe('parken-rueckfrage'); await knopf('Antwort senden');
+    await p.getByText('<i>danke</i>').waitFor(); await alsAmt(); await knopf('Genehmigen'); await pruefe('amt-parken-zahlung'); await alsKim(); await pruefe('parken-zahlung'); await knopf('Zahlung nachstellen'); await p.getByText('Die Gebühr ist bezahlt.').waitFor(); await pruefe('parken-fertig');
+    await zeig('beispiel-buerger.html#antrag-parken'); await p.getByText('Gerade nicht möglich').waitFor(); await pruefe('parken-gesperrt');
+    // Sperrmüll, Hund und Urkunde
+    await zeig('beispiel-buerger.html#a-sperrmuell'); await pruefe('sperrmuell-seite'); await p.getByRole('link', { name: 'Sperrmüll anmelden' }).click(); await h1('Sperrmüll anmelden');
+    await p.getByLabel('Was soll abgeholt').fill('Sofa'); await p.getByLabel('Wo steht es?').fill('Gartenstraße 5'); await p.getByLabel('Abholtag').selectOption({ index: 1 }); await pruefe('sperrmuell-neu'); await knopf('Abholung anmelden');
+    await p.getByText('Der Bauhof prüft').waitFor(); await alsAmt(); if (await p.getByText('Kim Beispiel').count()) beanstande(name, 'Bauhof sieht den Namen'); await pruefe('amt-sperrmuell'); await knopf('Abholung bestätigen'); await knopf('Als abgeholt melden'); await p.getByText('Das hat die Person bekommen').waitFor(); await zeig('beispiel-kommune.html#vorgaenge'); await pruefe('amt-bauhof');
+    await zeig('beispiel-buerger.html#antrag-hundan'); await p.getByLabel('Wie heißt der Hund?').fill('Rex'); await p.getByLabel('Rasse').fill('Mischling'); await p.getByLabel('Wann ist er').fill(tag(-300)); await p.getByLabel('Seit wann').fill(tag(-9)); await knopf('Hund anmelden');
+    await h1('Hund anmelden'); await alsAmt(); await pruefe('amt-hund'); await knopf('Steuer festsetzen'); await zeig('beispiel-kommune.html#als-buero/start'); await h1('Heute'); if (await p.getByText('Hund anmelden').count()) beanstande(name, 'Bürgerbüro sieht die Hundesteuer'); await pruefe('amt-buero-heute');
+    await zeig('beispiel-buerger.html#antrag-hundab'); await h1('Hund abmelden'); await pruefe('hund-ab');
+    await zeig('beispiel-buerger.html#a-urkunde-ehe'); await p.getByRole('link', { name: 'Urkunde bestellen' }).click(); await h1('Urkunde bestellen'); await pruefe('ausweis-1'); await knopf('Weiter mit dem Ausweis'); await pruefe('ausweis-2'); await knopf('In der App bestätigen');
+    if (await p.getByLabel('Welche Urkunde').inputValue() !== 'Eheurkunde') beanstande(name, 'Art der Urkunde fehlt');
+    await p.getByLabel('Für wen ist sie').fill('Kim und Sam Beispiel'); await p.getByLabel('Tag der Geburt').fill('2015-06-01'); await p.getByLabel('Wer ist das für Sie?').selectOption('Das bin ich selbst'); await p.getByLabel('Wie viele').selectOption('2'); await pruefe('urkunde-neu'); await knopf('Urkunde bestellen');
+    await h1('Urkunde'); await alsAmt(); await pruefe('amt-urkunde'); await knopf('Anspruch bestätigen'); await alsKim(); await knopf('Zahlung nachstellen'); await alsAmt(); await knopf('Als verschickt melden'); await zeig('beispiel-kommune.html#start'); await h1('Heute'); await pruefe('amt-standesamt');
+    // Fundsachen: melden, veröffentlichen, zurückholen
+    await zeig('beispiel-buerger.html#antrag-fund'); await p.getByLabel('Was haben Sie gefunden?').fill('Uhr mit Gravur'); await p.getByLabel('Wo lag es?').fill('Musterpark'); await p.getByLabel('Wann haben').fill(tag(-1)); await p.getByLabel('Woran erkennt').fill('Gravur Lena'); await pruefe('fund-neu'); await knopf('Fund melden');
+    await h1('Fund melden'); await alsAmt(); await p.getByLabel('Bezeichnung').fill('Armbanduhr'); await pruefe('amt-fund'); await knopf('Annehmen und veröffentlichen'); await zeig('beispiel-kommune.html#vorgaenge'); await p.getByText('Gravur Lena').waitFor(); await pruefe('amt-fundbuero');
+    await zeig('beispiel-buerger.html#fundsachen'); await p.getByText('Armbanduhr').waitFor(); if (await p.getByText('Gravur').count()) beanstande(name, 'Merkmal ist öffentlich'); await pruefe('fundsachen'); await p.getByRole('link', { name: 'Das gehört mir: Schlüsselbund' }).click(); await h1('Das gehört mir');
+    await p.getByLabel('Woran erkennt').fill('Roter Leuchtturm'); await p.getByLabel('Wann haben').fill(tag(-9)); await pruefe('anspruch-neu'); await knopf('Beim Fundbüro anmelden'); await alsAmt(); await pruefe('amt-anspruch'); await knopf('Beschreibung passt');
+    await zeig('beispiel-buerger.html#start'); await p.getByRole('link', { name: 'Fundsache abholen' }).click(); await p.getByText('Bereit zum Abholen').waitFor(); await pruefe('anspruch-bereit');
+    // Anmeldung und Befragungen
+    await zeig('beispiel-buerger.html#hilfe'); await p.getByRole('link', { name: 'schon ausprobieren' }).click(); await h1('Mit dem Ausweis anmelden'); await pruefe('anmelden'); await knopf('Weiter mit dem Ausweis'); await knopf('Abbrechen'); await knopf('Weiter mit dem Ausweis'); await knopf('In der App bestätigen'); await p.getByRole('button', { name: 'Abmelden' }).waitFor(); await pruefe('angemeldet');
+    await zeig('beispiel-buerger.html#befragungen'); await h1('Befragungen'); await pruefe('befragungen'); await p.getByRole('link', { name: 'Was soll am Marktplatz' }).click(); await h1('Was soll am'); await pruefe('befragung'); await knopf('Weiter mit dem Ausweis'); await knopf('In der App bestätigen');
+    await knopf('Antwort absenden'); await p.getByText('Bitte eine Angabe prüfen').waitFor(); await pruefe('befragung-fehler'); await p.getByLabel('Ein Trinkbrunnen').check(); await knopf('Antwort absenden'); await p.getByText('Ihre Antwort ist gezählt').waitFor(); await pruefe('befragung-fertig');
+    if (await p.evaluate(() => JSON.parse(localStorage.getItem('mein-staat-beispiel-2')).felder['b-wahl'])) beanstande(name, 'Die Wahl bleibt gespeichert');
+    await zeig('beispiel-kommune.html#als-beteiligung/start'); await h1('Befragungen'); await pruefe('amt-befragungen'); await p.getByRole('link', { name: 'Neue Befragung' }).click(); await h1('Neue Befragung'); await knopf('Befragung starten'); await p.getByText('Bitte 5 Angaben prüfen').waitFor(); await pruefe('amt-befragung-fehler');
+    await p.getByLabel('Frage').fill('Wohin mit dem Brunnen?'); await p.getByLabel('Worum geht es?').fill('Um den Platz.'); await p.getByLabel('Antworten').fill('Links\nRechts'); await p.getByLabel('Was passiert').fill('Der Stadtrat berät.'); await p.getByLabel('Letzter Tag').fill(tag(20)); await knopf('Befragung starten'); await h1('Wohin mit');
+    await p.locator('summary', { hasText: 'vorzeitig beenden' }).click(); await knopf('Jetzt beenden'); await p.getByText('zeigen wir keine Aufteilung').waitFor(); await pruefe('amt-befragung-ende'); await zeig('beispiel-buerger.html#bf-001'); await h1('Soll die Bücherei'); await pruefe('befragung-ergebnis');
     // Zuschuss durch alle Hände
     await p.goto(`${url}beispiel-buerger.html#als-verein/zuschuss`); await knopf('Mit Beispiel ausfüllen'); await pruefe('buerger-zuschuss'); await knopf('Antrag absenden'); await h1('Trikots');
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Trikots'); await pruefe('kommune-antrag');

@@ -7,15 +7,25 @@ import {
 import { ANTWORT_WERKTAGE, BAUSTEINE, BUERO, BUERO_PERSON, DATEIEN, ICH, THEMEN, antwortBis, imGespraech, terminText, ungelesen, type Anfrage, type Seite } from './anfrage.ts';
 import { artName, faellig, amtDran, type Mangel } from './mangel.ts';
 import { mangelNeu, meldung, meldungen, meldungFuerAlle, standMarke } from './meldungen.ts';
-import { AMT_ZU, INHABER, ROLLEN, darfBereich, rolleImAntrag, istFachamt, siehtAnfrage, siehtAntrag, siehtMeldung, type Amtsrolle, type Fuer, type Konto } from './konten.ts';
+import { AMT_ZU, INHABER, ROLLEN, darfBereich, rolleImAntrag, istFachamt, siehtAnfrage, siehtAntrag, siehtAuftrag, siehtMeldung, type Amtsrolle, type Fuer, type Konto } from './konten.ts';
 import { alleEintraege, ohneTreffer, type Eintrag, type Suche } from './wegweiser.ts';
 import type { Zeiten } from './termine.ts';
+import type { Auftrag, Fund } from './leistung.ts';
+import type { Befragung, Stimmen } from './befragung.ts';
+import { amtsAufgaben, antragNeu, auftrag, auftragFertig, auftragZeile, auftragsListe, fundbuero, fundsachen, zuErledigen } from './leistungen.ts';
+import { befragung, befragungAmt, befragungNeu, befragungen, befragungenAmt, offene } from './befragungen.ts';
+import { anmelden } from './ausweis.ts';
 import { alleTermine, anliegen, anliegenSeite, fuerGruppe, gebucht, gruppe as gruppenSeite, haeufig, lage, pflege, pflegeSeite, suchfeld, terminWahl, termine, themen } from './anliegen.ts';
 
 export interface Zustand {
   antraege: Antrag[];
   anfragen: Anfrage[];
   maengel: Mangel[];
+  auftraege: Auftrag[]; // Parkausweis, Sperrmüll, Hundesteuer, Urkunden und Fundsachen
+  funde: Fund[];
+  befragungen: Befragung[];
+  stimmen: Stimmen;
+  nachweis: string[]; // wofür der nachgestellte Ausweis gerade bestätigt ist, je Vorgang neu
   felder: Record<string, string>; // angefangene Eingaben, nach Feld-Id
   anlagen: string[]; // angehängte Beispieldateien als "neu:Name" oder "Aktenzeichen:Name"
   geaendert: Eintrag[]; // von der Kommune geänderte oder neue Seiten im Wegweiser
@@ -81,8 +91,8 @@ const tabelle = (zeilen: Zeile[], mitte = 'Stand', rechts = 'Letzte Änderung', 
 export const gruppe = (titel: string, zeilen: Zeile[], leer: string, ...spalten: [string?, string?, boolean?]) =>
   html`<section><h2 class="kern-heading-medium">${titel}</h2>${zeilen.length ? tabelle(zeilen, ...spalten) : html`<p class="kern-body">${leer}</p>`}</section>`;
 export const kurz = (t: string) => alsDatum(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-type Vorgang = Antrag | Anfrage | Mangel;
-const alsZeile = (s: Seite) => (v: Vorgang): Zeile => ('thema' in v
+type Vorgang = Antrag | Anfrage | Mangel | Auftrag;
+const alsZeile = (s: Seite) => (v: Vorgang): Zeile => ('leistung' in v ? auftragZeile(v, s === 'buerger') : 'thema' in v
   ? { id: v.id, titel: v.thema, klein: s === 'buerger' ? 'Frage ans Bürgerbüro' : v.wer, mitte: frageMarke(v), rechts: kurz(v.nachrichten.at(-1)!.am) }
   : 'ort' in v ? { id: v.id, titel: artName(v.art), klein: v.ort, mitte: standMarke(v), rechts: kurz(v.verlauf.at(-1)!.am) }
   : { id: v.id, titel: v.zweck, klein: s === 'buerger' ? 'Zuschuss für Ihren Verein' : v.verein, mitte: marke(v.status), rechts: kurz(v.verlauf.at(-1)!.am) });
@@ -97,10 +107,11 @@ export const nichtGefunden = (): Html => html`${kopf('Nicht gefunden', 'Diese Se
 /* ---------- Bürger ---------- */
 const meineVorgaenge = (z: Zustand, fuer: Fuer = z.fuer) => {
   const k: Konto = { seite: 'buerger', fuer };
-  return neueste([...z.anfragen.filter((a) => siehtAnfrage(a, k)), ...z.antraege.filter((a) => siehtAntrag(a, k)), ...z.maengel.filter((m) => siehtMeldung(m, k))]);
+  return neueste([...z.anfragen.filter((a) => siehtAnfrage(a, k)), ...z.antraege.filter((a) => siehtAntrag(a, k)), ...z.maengel.filter((m) => siehtMeldung(m, k)), ...z.auftraege.filter((a) => siehtAuftrag(a, k))]);
 };
-const fertig = (v: Vorgang) => ['erledigt', 'abgeschlossen', 'abgelehnt', 'behoben', 'nichtMoeglich', 'doppelt'].includes('ort' in v ? v.stand : v.status);
+const fertig = (v: Vorgang) => ('leistung' in v ? auftragFertig(v) : ['erledigt', 'abgeschlossen', 'abgelehnt', 'behoben', 'nichtMoeglich', 'doppelt'].includes('ort' in v ? v.stand : v.status));
 const zuTun = (alle: Vorgang[]) => alle.flatMap((v): [string, string, string][] => {
+  if ('leistung' in v) return zuErledigen(v);
   if ('thema' in v) {
     if (v.angebot.length) return [[v.id, `${v.thema}: Termin wählen`, `Das Bürgerbüro bietet ${v.angebot.length} Termine an.`]];
     return ungelesen(v, 'buerger') ? [[v.id, `${v.thema}: Antwort lesen`, 'Das Bürgerbüro hat Ihnen geschrieben.']] : [];
@@ -112,10 +123,10 @@ const zuTun = (alle: Vorgang[]) => alle.flatMap((v): [string, string, string][] 
 /** Vorschläge folgen nur aus eigenen Vorgängen und nennen ihren Grund. Sozialleistungen, Gesundheit und Notlagen kommen hier nie hinein. */
 const VORSCHLAEGE = [{ thema: 'Umzug', id: 'parken', grund: 'Weil Sie nach einem Umzug gefragt haben.' }];
 const SCHNELL: Record<Fuer, [string, string][]> = {
-  ich: [['a-ausweis', 'Ausweis'], ['a-umzug', 'Umzug'], ['a-kfz', 'Auto'], ['a-fuehrungszeugnis', 'Führungszeugnis'], ['a-hund-an', 'Hund'], ['mangel', 'Mangel melden']],
+  ich: [['a-ausweis', 'Ausweis'], ['a-umzug', 'Umzug'], ['a-kfz', 'Auto'], ['a-fuehrungszeugnis', 'Führungszeugnis'], ['a-hund-an', 'Hund'], ['a-sperrmuell', 'Sperrmüll'], ['mangel', 'Mangel melden']],
   verein: [['a-zuschuss', 'Zuschuss'], ['a-veranstaltung', 'Veranstaltung'], ['a-fuehrungszeugnis', 'Führungszeugnis']],
 };
-function buergerStart(z: Zustand): Html {
+function buergerStart(z: Zustand, heute: string): Html {
   const verein = z.fuer === 'verein';
   const alle = meineVorgaenge(z);
   const tun = zuTun(alle);
@@ -125,6 +136,7 @@ function buergerStart(z: Zustand): Html {
   const tipp = verein ? undefined : VORSCHLAEGE.find((v) => !z.ausgeblendet.includes(v.id) && alle.some((a) => 'thema' in a && a.thema === v.thema));
   const tippSeite = tipp && seiten.find((e) => e.id === tipp.id);
   const dort: Fuer = verein ? 'ich' : 'verein';
+  const umfrage = verein ? undefined : offene(z, heute)[0];
   const dortZuTun = zuTun(meineVorgaenge(z, dort)).length;
   return html`${kopf(verein ? EIGENER_VEREIN : `Guten Tag, ${ICH}`, verein ? 'Sie handeln für den Verein. Ihre privaten Vorgänge stehen hier nicht.' : 'Alles, was Sie in Musterstadt klären und erledigen können.')}
     <div class="haupt">${suchfeld(z)}<p>${SCHNELL[z.fuer].map(([ziel, name]) => html`<a class="kern-link" href="#${ziel}">${name}</a> `)}<a class="kern-link" href="#anliegen">Alle Anliegen</a></p></div>
@@ -137,6 +149,7 @@ function buergerStart(z: Zustand): Html {
     </div><aside>
       ${termine.length > 0 && html`<section><h2 class="kern-heading-medium">Ihre Termine</h2><ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.video ? 'Videogespräch' : BUERO}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul></section>`}
       ${tippSeite && html`<section><h2 class="kern-heading-medium">Passt dazu</h2><ul class="zutun"><li><a class="kern-link" href="#a-${tippSeite.id}">${tippSeite.was}</a><small>${tipp.grund}</small><button type="button" class="alslink" data-tun="ausblenden" data-wert="${tippSeite.id}" aria-label="Vorschlag ${tippSeite.was} ausblenden">Ausblenden</button></li></ul></section>`}
+      ${umfrage && html`<section><h2 class="kern-heading-medium">Mitmachen</h2><ul class="zutun"><li><a class="kern-link" href="#${umfrage.id}">${umfrage.frage}</a><small>Befragung bis ${datum(umfrage.bis)}, <a class="kern-link" href="#befragungen">alle Befragungen</a></small></li></ul></section>`}
       ${verein && html`<section><h2 class="kern-heading-medium">Wer mitarbeitet</h2><ul class="zutun"><li><b>${ICH}</b><small>darf absenden</small></li><li><b>Sam Muster</b><small>darf ausfüllen</small></li></ul></section>`}
       <section><h2 class="kern-heading-medium">${verein ? 'Privat' : 'Ihr Verein'}</h2><ul class="zutun"><li><a class="kern-link" href="#als-${dort}/start">${verein ? 'Für mich selbst handeln' : EIGENER_VEREIN}</a><small>${dortZuTun === 0 ? 'Gerade nichts zu tun' : dortZuTun === 1 ? 'Eine Aufgabe wartet' : `${dortZuTun} Aufgaben warten`}</small></li></ul></section>
     </aside></div>
@@ -148,7 +161,8 @@ function hilfe(): Html {
   return html`${kopf('Hilfe', 'Die wichtigsten Fragen zu dieser Webapp.')}<div class="schmal">
     <section><h2 class="kern-heading-medium">Wie finde ich mein Anliegen?</h2><p class="kern-body">Schreiben Sie in die Suche, worum es geht, zum Beispiel „Hund“ oder „Perso verloren“. Oder wählen Sie unter <a class="kern-link" href="#anliegen">Alle Anliegen</a> ein Thema.</p></section>
     <section><h2 class="kern-heading-medium">Was heißt „Ich handle für“?</h2><p class="kern-body">Damit wechseln Sie zwischen Privatem und Ihrem Verein. Vorgänge des Vereins gehören dem Verein. Wechselt der Vorstand, bleiben sie dort.</p></section>
-    <section><h2 class="kern-heading-medium">Wer sieht meine Vorgänge?</h2><p class="kern-body">Nur das zuständige Amt. Das Bürgerbüro sieht keine Zuschüsse, die Kämmerei keine Nachrichten. Von einem gemeldeten Mangel veröffentlicht das Amt eine geprüfte Fassung ohne Ihren Namen.</p></section>
+    <section><h2 class="kern-heading-medium">Wer sieht meine Vorgänge?</h2><p class="kern-body">Nur das zuständige Amt. Das Bürgerbüro sieht keine Zuschüsse, die Kämmerei keine Nachrichten, und Ihre Hundesteuer kennt nur das Steueramt. Von einem gemeldeten Mangel veröffentlicht das Amt eine geprüfte Fassung ohne Ihren Namen.</p></section>
+    <section><h2 class="kern-heading-medium">Wie melde ich mich später an?</h2><p class="kern-body">Mit dem Personalausweis, den Sie ans Handy halten. Im Beispiel können Sie den Weg <a class="kern-link" href="#ausweis">schon ausprobieren</a>, ohne echten Ausweis.</p></section>
     <section><h2 class="kern-heading-medium">Ich komme nicht weiter</h2><p class="kern-body">Schreiben Sie dem Bürgerbüro. Die Antwort kommt in „Meine Vorgänge“ an.</p><div class="knoepfe">${link('Frage stellen', 'frage')}</div></section></div>`;
 }
 
@@ -169,7 +183,7 @@ export function grenzeText(z: Zustand): string {
 }
 export const angehaengt = (z: Zustand, wo: string): string[] =>
   z.anlagen.filter((x) => x.startsWith(`${wo}:`)).map((x) => x.slice(wo.length + 1));
-function unterlagen(z: Zustand, wo: string, liste: string[]): Html {
+export function unterlagen(z: Zustand, wo: string, liste: string[]): Html {
   const dabei = angehaengt(z, wo);
   return html`<ul class="unterlagen">${liste.map((x) => html`<li><span><b>${x}</b><small>${dabei.includes(x) ? 'Beispieldatei angehängt' : 'noch nicht angehängt'}</small></span>
     <button type="button" class="kern-btn kern-btn--secondary kern-btn--small" data-tun="anlage" data-wert="${wo}:${x}" aria-label="${dabei.includes(x) ? 'Entfernen' : 'Beispieldatei anhängen'}: ${x}"><span class="kern-label">${dabei.includes(x) ? 'Entfernen' : 'Beispieldatei anhängen'}</span></button></li>`)}</ul>`;
@@ -352,12 +366,16 @@ function anfrage(z: Zustand, a: Anfrage, s: Seite, f: Fehler[], heute: string): 
 const anzahl = (n: number, eins: string, viele: string) => (n === 0 ? 'Gerade liegt nichts an.' : n === 1 ? eins : viele.replace('#', String(n)));
 export const aufgaben = (zeilen: Zeile[], leer = 'Gerade liegt nichts an.') => (zeilen.length ? html`<ul class="zutun breit">${zeilen.map((x) => html`<li><div><a class="kern-link" href="#${x.id}">${x.titel}</a><small>${x.klein}</small></div><b>${x.rechts}</b></li>`)}</ul>` : html`<p class="kern-body">${leer}</p>`);
 function kommuneStart(z: Zustand, k: Konto, heute: string): Html {
+  if (z.rolle === 'beteiligung') return befragungenAmt(z, heute);
+  const auftraege = amtsAufgaben(z, k);
+  if (z.rolle === 'steuer' || z.rolle === 'standesamt') return html`${kopf('Heute', anzahl(auftraege.length, 'Eine Aufgabe wartet auf Sie.', '# Aufgaben warten auf Sie.'))}
+    <section><h2 class="kern-heading-medium">Zu erledigen</h2>${aufgaben(auftraege)}</section>`;
   if (istFachamt(z.rolle)) {
     const dran = z.maengel.filter((m) => siehtMeldung(m, k) && amtDran(m, heute));
     const laufend = z.maengel.filter((m) => siehtMeldung(m, k) && m.stand === 'inArbeit' && !amtDran(m, heute));
     const zeile = (m: Mangel, titel: string): Zeile => ({ id: m.id, titel, klein: m.ort, mitte: '', rechts: `bis ${kurz(faellig(m)!)}` });
-    return html`${kopf('Heute', anzahl(dran.length, 'Eine Aufgabe wartet auf Sie.', '# Aufgaben warten auf Sie.'))}
-      <section><h2 class="kern-heading-medium">Zu erledigen</h2>${aufgaben(dran.map((m) => zeile(m, `${artName(m.art)}: ${m.stand === 'inArbeit' ? 'Zwischenstand geben' : 'Meldung prüfen'}`)))}</section>
+    return html`${kopf('Heute', anzahl(dran.length + auftraege.length, 'Eine Aufgabe wartet auf Sie.', '# Aufgaben warten auf Sie.'))}
+      <section><h2 class="kern-heading-medium">Zu erledigen</h2>${aufgaben([...dran.map((m) => zeile(m, `${artName(m.art)}: ${m.stand === 'inArbeit' ? 'Zwischenstand geben' : 'Meldung prüfen'}`)), ...auftraege])}</section>
       ${laufend.length > 0 && html`<section><h2 class="kern-heading-medium">In Arbeit</h2>${aufgaben(laufend.map((m) => zeile(m, artName(m.art))))}</section>`}`;
   }
   if (z.rolle === 'buero') {
@@ -367,8 +385,8 @@ function kommuneStart(z: Zustand, k: Konto, heute: string): Html {
       if (a.video === 'beendet') return zeile('Ergebnis festhalten', `Videogespräch mit ${a.wer}`, 'jetzt');
       return a.status === 'offen' ? zeile('Frage beantworten', a.wer, `bis ${kurz(antwortBis(a)!)}`) : [];
     });
-    return html`${kopf('Heute', anzahl(zeilen.length, 'Eine Aufgabe wartet auf Sie.', '# Aufgaben warten auf Sie.'))}
-      <section><h2 class="kern-heading-medium">Zu erledigen</h2>${aufgaben(zeilen)}</section>
+    return html`${kopf('Heute', anzahl(zeilen.length + auftraege.length, 'Eine Aufgabe wartet auf Sie.', '# Aufgaben warten auf Sie.'))}
+      <section><h2 class="kern-heading-medium">Zu erledigen</h2>${aufgaben([...zeilen, ...auftraege])}</section>
       <section><h2 class="kern-heading-medium">Gebuchte Termine</h2>${gebucht(alleTermine(z))}</section>`;
   }
   const r = rolleImAntrag(k);
@@ -379,8 +397,10 @@ function kommuneStart(z: Zustand, k: Konto, heute: string): Html {
     <section><h2 class="kern-heading-medium">${z.rolle === 'leitung' ? 'Freizugeben' : 'Zu erledigen'}</h2>${aufgaben(dran.map((a) => ({ id: a.id, titel: `${a.zweck}: ${AUFGABE[a.status]![1]}`, klein: a.verein, mitte: '', rechts: `seit ${kurz(a.verlauf.at(-1)!.am)}` })))}</section>`;
 }
 function kommuneVorgaenge(z: Zustand, k: Konto): Html {
-  if (istFachamt(z.rolle)) return html`${kopf('Vorgänge', `Gemeldete Mängel, für die ${ROLLEN[z.rolle].stelle} zuständig ist.`)}${gruppe('Mängel', neueste(z.maengel.filter((m) => siehtMeldung(m, k))).map(alsZeile('kommune')), 'Noch keine Meldungen.')}`;
-  if (z.rolle === 'buero') return html`${kopf('Vorgänge', 'Fragen und Termine im Bürgerbüro.')}${gruppe('Fragen und Termine', neueste(z.anfragen.filter((a) => siehtAnfrage(a, k))).map(alsZeile('kommune')), 'Noch keine Fragen.')}`;
+  if (istFachamt(z.rolle)) return html`${kopf('Vorgänge', `Gemeldete Mängel, für die ${ROLLEN[z.rolle].stelle} zuständig ist.`)}${gruppe('Mängel', neueste(z.maengel.filter((m) => siehtMeldung(m, k))).map(alsZeile('kommune')), 'Noch keine Meldungen.')}${z.rolle === 'bauhof' && auftragsListe(z, k, 'Sperrmüll')}`;
+  if (z.rolle === 'steuer') return html`${kopf('Vorgänge', 'An- und Abmeldungen von Hunden. Kein anderes Amt sieht sie.')}${auftragsListe(z, k, 'Hundesteuer')}`;
+  if (z.rolle === 'standesamt') return html`${kopf('Vorgänge', 'Bestellte Geburts-, Ehe- und Sterbeurkunden.')}${auftragsListe(z, k, 'Urkunden')}`;
+  if (z.rolle === 'buero') return html`${kopf('Vorgänge', 'Alles, was im Bürgerbüro und im Fundbüro läuft.')}${gruppe('Fragen und Termine', neueste(z.anfragen.filter((a) => siehtAnfrage(a, k))).map(alsZeile('kommune')), 'Noch keine Fragen.')}${auftragsListe(z, k, 'Parkausweise und Fundsachen')}${fundbuero(z)}`;
   const antraege = z.antraege.filter((a) => siehtAntrag(a, k));
   if (z.rolle === 'kasse') return html`${kopf('Vorgänge', 'Bewilligte Zuschüsse. Den Antrag dazu sieht nur die Vereinsförderung.')}${gruppe('Zahlungen', antraege.map(alsZahlung), 'Noch keine Zahlungen.', 'Stand', 'Zuschuss', true)}`;
   return html`${kopf('Vorgänge', 'Alle Zuschüsse für Vereine.')}${gruppe('Zuschüsse', neueste(antraege).map(alsZeile('kommune')), 'Noch keine Anträge.')}`;
@@ -415,6 +435,11 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[], heute: stri
   if (frage && siehtAnfrage(frage, k)) return anfrage(z, frage, s, f, heute);
   const mangel = z.maengel.find((x) => x.id === wo);
   if (mangel) return siehtMeldung(mangel, k) ? meldung(z, mangel, k, f, heute) : s === 'buerger' ? meldungFuerAlle(z, mangel) : nichtGefunden();
+  const auf = z.auftraege.find((x) => x.id === wo);
+  if (auf && siehtAuftrag(auf, k)) return auftrag(z, auf, k, f, heute);
+  const umfrage = z.befragungen.find((x) => x.id === wo);
+  if (umfrage && k.seite === 'buerger') return befragung(z, umfrage, f, heute);
+  if (umfrage?.ebene === 'stadt' && k.seite === 'kommune' && k.rolle === 'beteiligung') return befragungAmt(z, umfrage, heute);
   const [art, id] = [wo.split('-')[0]!, wo.slice(wo.indexOf('-') + 1)];
   if (k.seite === 'kommune') {
     if (art === 'start' && !darfBereich(k.rolle, 'start')) return einstellungen(z);
@@ -427,11 +452,12 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[], heute: stri
       case 'termine': return termine(z, heute, f);
       case 'anliegen': return pflege(z, heute);
       case 'seite': return pflegeSeite(z, id, f);
+      case 'befragung': return id === 'neu' ? befragungNeu(z, f) : nichtGefunden();
       default: return nichtGefunden();
     }
   }
   switch (art) {
-    case 'start': return buergerStart(z);
+    case 'start': return buergerStart(z, heute);
     case 'a': return anliegenSeite(z, id);
     case 'lage': return lage(z, id);
     case 'gruppe': return gruppenSeite(z, id);
@@ -441,8 +467,12 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[], heute: stri
     case 'zuschuss': return k.fuer === 'verein' ? vereinNeu(z, f) : anliegenSeite(z, 'zuschuss');
     case 'mangel': return mangelNeu(z, f);
     case 'meldungen': return meldungen(z);
+    case 'antrag': return antragNeu(z, wo, f, heute);
+    case 'fundsachen': return fundsachen(z);
+    case 'befragungen': return befragungen(z, heute);
+    case 'ausweis': return anmelden(z);
     case 'hilfe': return hilfe();
-    case 'vorgaenge': { const alle = meineVorgaenge(z); return html`${kopf('Meine Vorgänge', k.fuer === 'verein' ? `Alles, was für den ${EIGENER_VEREIN} läuft.` : 'Ihre privaten Fragen, Termine und Meldungen. Die Vorgänge Ihres Vereins sehen Sie, wenn Sie für ihn handeln.')}${alle.length ? tabelle(alle.map(alsZeile('buerger'))) : html`<p class="kern-body">Noch keine Vorgänge.</p>`}`; }
+    case 'vorgaenge': { const alle = meineVorgaenge(z); return html`${kopf('Meine Vorgänge', k.fuer === 'verein' ? `Alles, was für den ${EIGENER_VEREIN} läuft.` : 'Ihre privaten Anträge, Fragen, Termine und Meldungen. Die Vorgänge Ihres Vereins sehen Sie, wenn Sie für ihn handeln.')}${alle.length ? tabelle(alle.map(alsZeile('buerger'))) : html`<p class="kern-body">Noch keine Vorgänge.</p>`}`; }
     default: return nichtGefunden();
   }
 }
@@ -452,12 +482,13 @@ export function schalter(z: Zustand, s: Seite, wo: string): Html {
   const wahl: [string, string][] = s === 'buerger' ? [['ich', 'mich selbst'], ['verein', EIGENER_VEREIN]] : Object.entries(ROLLEN).map(([r, x]) => [r, `${x.name}, ${x.stelle}`]);
   const an = s === 'buerger' ? z.fuer : z.rolle;
   // Auskunftsseiten sind für alle gleich, dort bleibt man beim Wechseln.
-  const ziel = s === 'buerger' && /^(anliegen|hilfe|vorgaenge|meldungen|(a|lage|gruppe)-)/.test(wo) ? wo : 'start';
+  const ziel = s === 'buerger' && /^(anliegen|hilfe|vorgaenge|meldungen|fundsachen|befragungen|(a|lage|gruppe)-)/.test(wo) ? wo : 'start';
   return html`<span id="schalter-name">${s === 'buerger' ? 'Ich handle für' : 'Ich arbeite als'}</span><details class="schalter"><summary aria-describedby="schalter-name">${wahl.find(([x]) => x === an)![1]}</summary><ul>${wahl.map(([x, name]) => html`<li><a href="#als-${x}/${ziel}" ${x === an && new Html('aria-current="true"')}>${name}</a></li>`)}</ul></details>`;
 }
 /** Welcher Menüpunkt zu einer Unterseite gehört. */
 export function bereich(wo: string, s: Seite): string {
-  if (/^(vf|fr|mm)-/.test(wo)) return 'vorgaenge';
-  if (s === 'kommune') return /^(anliegen|termine|seite-)/.test(wo) ? 'einstellungen' : wo;
-  return /^(frage|zuschuss|mangel|meldungen|(a|termin|lage|gruppe)-)/.test(wo) ? 'anliegen' : wo;
+  if (/^(vf|fr|mm|an)-/.test(wo)) return 'vorgaenge';
+  if (s === 'kommune') return /^(anliegen|termine|seite-)/.test(wo) ? 'einstellungen' : /^(bf-|befragung-)/.test(wo) ? 'start' : wo;
+  if (wo === 'ausweis') return 'hilfe';
+  return /^(frage|zuschuss|mangel|meldungen|fundsachen|befragungen|(antrag|bf|a|termin|lage|gruppe)-)/.test(wo) ? 'anliegen' : wo;
 }
