@@ -1,6 +1,6 @@
 // Alle Angaben, die sich je nach Betrieb ändern, stehen nur hier.
 // Leere Felder erscheinen auf der Seite als „fehlt noch“. Solange etwas fehlt,
-// bricht „npm run veroeffentlichen“ ab.
+// bricht „npm run veroeffentlichen“ ab. Nur die Anschrift darf vorerst leer bleiben, Suchmaschinen sind dann gesperrt.
 
 export type Seite = {
   name: string;

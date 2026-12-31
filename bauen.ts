@@ -12,6 +12,10 @@ export function fehlendeAngaben(s: Seite): string[] {
     Object.entries(s[teil]).filter(([, wert]) => !wert.trim()).map(([feld]) => `${teil}.${feld}`));
 }
 
+/** Die Anschrift darf vorerst fehlen. Die Seite zeigt es an und bleibt so lange für Suchmaschinen gesperrt. */
+export const verhindertVeroeffentlichung = (s: Seite): string[] =>
+  fehlendeAngaben(s).filter((x) => x !== 'betreiber.strasse' && x !== 'betreiber.ort');
+
 export function bauen(ziel: string, s: Seite = standard): void {
   rmSync(ziel, { recursive: true, force: true });
   mkdirSync(ziel, { recursive: true });
@@ -45,11 +49,12 @@ export function bauen(ziel: string, s: Seite = standard): void {
 
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   const fehlt = fehlendeAngaben(standard);
-  if (fehlt.length && process.argv.includes('--veroeffentlichen')) {
-    console.error(`Nicht gebaut. In seite.config.ts fehlt noch: ${fehlt.join(', ')}`);
+  const hindert = verhindertVeroeffentlichung(standard);
+  if (hindert.length && process.argv.includes('--veroeffentlichen')) {
+    console.error(`Nicht gebaut. In seite.config.ts fehlt noch: ${hindert.join(', ')}`);
     process.exit(1);
   }
   bauen(join(hier, 'dist'));
   console.log(`Fertig: dist/ für ${standard.adresse}`);
-  if (fehlt.length) console.log(`Nur zur Ansicht. Es fehlt noch: ${fehlt.join(', ')}`);
+  if (fehlt.length) console.log(`${hindert.length ? 'Nur zur Ansicht. ' : 'Suchmaschinen bleiben gesperrt. '}Es fehlt noch: ${fehlt.join(', ')}`);
 }
