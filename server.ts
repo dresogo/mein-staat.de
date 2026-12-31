@@ -1,11 +1,13 @@
-// Liefert dist/ aus und nimmt Bewerbungen unter /bewerbung entgegen.
+// Liefert dist/ aus und nimmt Bewerbungen (/bewerbung) und Kritik (/kritik) entgegen.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { extname, join, relative, sep } from 'node:path';
-import { Bewerbungen, type Post } from './bewerbung.ts';
+import { Bewerbungen, type Ansicht, type Post } from './bewerbung.ts';
+import { Kritik, type KritikAnsicht } from './kritik.ts';
 import type { Seite } from './seite.config.ts';
 import { bewerbungsseite } from './webseite/bewerbung.ts';
+import { kritikseite } from './webseite/kritik.ts';
 
 const TYP: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 // Nur eigene Dateien, keine Skripte oder Stile im HTML. Gilt für jede Antwort, auch für Fehler.
@@ -58,8 +60,10 @@ const vonHier = (anfrage: IncomingMessage, s: Seite): boolean => {
 };
 
 export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; post?: { adresse: string; post: Post } | undefined; jetzt?: () => number }): Server {
-  const bewerbungen = o.post && new Bewerbungen({ post: o.post.post, postfach: o.post.adresse, name: o.seite.name, ...(o.jetzt ? { jetzt: o.jetzt } : {}) });
-  if (bewerbungen) setInterval(() => bewerbungen.aufraeumen(), 60_000).unref();
+  const mit = o.post && { post: o.post.post, postfach: o.post.adresse, name: o.seite.name, ...(o.jetzt ? { jetzt: o.jetzt } : {}) };
+  const bewerbungen = mit && new Bewerbungen(mit);
+  const kritik = mit && new Kritik(mit);
+  if (mit) setInterval(() => { bewerbungen?.aufraeumen(); kritik?.aufraeumen(); }, 60_000).unref();
 
   // Alle Dateien einmal beim Start lesen. Eine Anfrage kann danach nur noch bekannte Namen
   // nachschlagen und nie auf die Festplatte greifen.
@@ -81,9 +85,7 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
   // Knappe Fristen, damit langsame oder hängende Verbindungen den Server nicht blockieren.
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 20_000, keepAliveTimeout: 5_000, connectionsCheckingInterval: 5_000, maxHeaderSize: 16_384 }, (anfrage, antwort) => {
     const sende = (status: number, inhalt: string | Buffer, kopf: Record<string, string>): void => { antwort.writeHead(status, { ...IMMER, ...kopf }).end(anfrage.method === 'HEAD' ? undefined : inhalt); };
-    const formular = (status: number, ansicht?: Parameters<typeof bewerbungsseite>[2]): void => sende(status, bewerbungsseite(o.seite, o.fertig, ansicht), {
-      'content-type': TYP['.html']!, 'cache-control': 'no-store',
-    });
+    const formular = (status: number, html: string): void => sende(status, html, { 'content-type': TYP['.html']!, 'cache-control': 'no-store' });
     const text = (status: number, t: string): void => sende(status, t, { 'content-type': 'text/plain; charset=utf-8', ...(status === 413 ? { connection: 'close' } : {}) });
 
     (async () => {
@@ -95,18 +97,24 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
         return sende(308, '', { location: new URL(encodeURI(pfad).replace(/^\/+/, '/'), o.seite.adresse).href });
       }
 
-      if (pfad === '/bewerbung') {
-        if (!bewerbungen) return formular(503);
-        if (anfrage.method === 'GET' || anfrage.method === 'HEAD') return formular(200, { schritt: 'adresse' });
+      if (pfad === '/bewerbung' || pfad === '/kritik') {
+        const b = (status: number, a?: Ansicht): void => formular(status, bewerbungsseite(o.seite, o.fertig, a));
+        const k = (status: number, a?: KritikAnsicht): void => formular(status, kritikseite(o.seite, o.fertig, a));
+        const istKritik = pfad === '/kritik';
+        if (!bewerbungen || !kritik) return istKritik ? k(503) : b(503);
+        if (anfrage.method === 'GET' || anfrage.method === 'HEAD') return istKritik ? k(200, kritik.neu()) : b(200, { schritt: 'adresse' });
         if (anfrage.method !== 'POST') return text(405, 'Nicht erlaubt');
         if (!vonHier(anfrage, o.seite) || !anfrage.headers['content-type']?.startsWith('application/x-www-form-urlencoded')) return text(403, 'Bitte das Formular auf der Webseite benutzen.');
         const wer = anschluss(anfrage);
         if (zuViele(wer)) return text(429, 'Zu viele Versuche. Bitte warten Sie eine Viertelstunde.');
         const daten = await lies(anfrage);
         if (!daten) return text(413, 'Der Text ist zu lang.');
-        if (daten.get('kommentar')) return formular(200, { schritt: 'fertig' }); // unsichtbares Feld, füllen nur Programme aus
-        const ansicht = await bewerbungen.bearbeiten((n) => daten.get(n) ?? '', wer);
-        return formular('fehler' in ansicht && ansicht.fehler ? 422 : 200, ansicht);
+        const feld = (n: string): string => daten.get(n) ?? '';
+        if (feld('kommentar')) return istKritik ? k(200, { schritt: 'fertig' }) : b(200, { schritt: 'fertig' }); // unsichtbares Feld, füllen nur Programme aus
+        const status = (a: Ansicht | KritikAnsicht): number => ('fehler' in a && a.fehler ? 422 : 200);
+        if (istKritik) { const a = await kritik.senden(feld, wer); return k(status(a), a); }
+        const a = await bewerbungen.bearbeiten(feld, wer);
+        return b(status(a), a);
       }
 
       if (anfrage.method !== 'GET' && anfrage.method !== 'HEAD') return text(405, 'Nicht erlaubt');

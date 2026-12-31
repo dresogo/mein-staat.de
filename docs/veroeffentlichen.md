@@ -36,4 +36,8 @@ Beim Webhosting teilen sich mehrere Kunden einen Rechner. Für eine Seite, die g
 
 ## Schutz des Formulars
 
-Das Formular verschickt E-Mails an eingegebene Adressen. Damit es niemand für Spam nutzt, gelten Grenzen, die in `bewerbung.ts` stehen: 3 Codes pro E-Mail-Adresse, 10 pro IP-Adresse und 100 insgesamt in 24 Stunden, dazu höchstens 30 in einer Stunde. Bei IPv6 zählt das ganze /64-Netz als eine Adresse. Wer das Formular in einer Viertelstunde öfter als 60-mal abschickt, wird abgewiesen. Ein Code gilt 15 Minuten und höchstens fünf Versuche lang. Die Zähler liegen im Arbeitsspeicher und beginnen nach einem Neustart bei null, deshalb darf der Server nur in einem Prozess laufen.
+Das Formular verschickt E-Mails an eingegebene Adressen. Damit es niemand für Spam nutzt, gelten Grenzen, die in `bewerbung.ts` stehen: 3 Codes pro E-Mail-Adresse, 10 pro IP-Adresse und 100 insgesamt in 24 Stunden, dazu höchstens 30 in einer Stunde. Bei IPv6 zählt das ganze /64-Netz als eine Adresse. Wer das Formular in einer Viertelstunde öfter als 60-mal abschickt, wird abgewiesen. Ein Code gilt 15 Minuten und höchstens fünf Versuche lang. 
+
+Das Formular für Kritik und Vorschläge verschickt nur E-Mails an das eigene Postfach, nie an eingegebene Adressen. Dort gelten 5 Nachrichten pro IP-Adresse und 100 insgesamt in 24 Stunden, höchstens 20 in einer Stunde und höchstens drei Links je Nachricht. Eine unterschriebene Marke im Formular sorgt dafür, dass es erst geladen und mindestens drei Sekunden offen sein muss. Die Werte stehen in `kritik.ts`.
+
+Die Zähler liegen im Arbeitsspeicher und beginnen nach einem Neustart bei null, deshalb darf der Server nur in einem Prozess laufen.

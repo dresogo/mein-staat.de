@@ -2,11 +2,11 @@ import { GRENZEN, type Ansicht, type Fehler } from '../bewerbung.ts';
 import type { Seite } from '../seite.config.ts';
 import { rahmen, sicher } from './seiten.ts';
 
-type Feld = { id: string; label: string; hinweis?: string; fehler?: string | undefined; wert?: string | undefined; art: string; mehrzeilig?: boolean };
+export type Feld = { freiwillig?: boolean; id: string; label: string; hinweis?: string; fehler?: string | undefined; wert?: string | undefined; art: string; mehrzeilig?: boolean };
 
-function feld(f: Feld): string {
+export function feld(f: Feld): string {
   const beschrieben = [f.hinweis && `${f.id}-hinweis`, f.fehler && `${f.id}-fehler`].filter(Boolean).join(' ');
-  const attr = `id="${f.id}" name="${f.id}" class="kern-form-input__input${f.fehler ? ' kern-form-input__input--error' : ''}" required ${f.art}${beschrieben ? ` aria-describedby="${beschrieben}"` : ''}${f.fehler ? ' aria-invalid="true"' : ''}`;
+  const attr = `id="${f.id}" name="${f.id}" class="kern-form-input__input${f.fehler ? ' kern-form-input__input--error' : ''}"${f.freiwillig ? '' : ' required'} ${f.art}${beschrieben ? ` aria-describedby="${beschrieben}"` : ''}${f.fehler ? ' aria-invalid="true"' : ''}`;
   return `<div class="kern-form-input${f.fehler ? ' kern-form-input--error' : ''}">
 <label class="kern-label" for="${f.id}">${f.label}</label>
 ${f.hinweis ? `<div class="kern-hint" id="${f.id}-hinweis">${f.hinweis}</div>` : ''}
@@ -15,15 +15,19 @@ ${f.fehler ? `<p class="kern-error" id="${f.id}-fehler"><span class="kern-icon k
 </div>`;
 }
 
-const formular = (schritt: string, id: string, felder: string, knopf: string): string => `<form method="post" action="bewerbung" novalidate>
-<input type="hidden" name="schritt" value="${schritt}">${id ? `<input type="hidden" name="id" value="${sicher(id)}">` : ''}
+const formular = (schritt: string, id: string, felder: string, knopf: string): string => absenden('bewerbung', id ? { schritt, id } : { schritt }, felder, knopf);
+
+export const absenden = (ziel: string, versteckt: Record<string, string>, felder: string, knopf: string): string => `<form method="post" action="${ziel}" novalidate>
+${Object.entries(versteckt).map(([n, w]) => `<input type="hidden" name="${n}" value="${sicher(w)}">`).join('')}
 <div class="falle" aria-hidden="true"><label>Bitte leer lassen <input name="kommentar" tabindex="-1" autocomplete="off"></label></div>
 ${felder}
 <p><button class="kern-btn kern-btn--primary" type="submit"><span class="kern-label">${knopf}</span></button></p>
 </form>`;
 
+export const nichtVerschickt = (grund: string | undefined): string => (grund ? `<div class="kern-alert kern-alert--danger" role="alert"><div class="kern-alert__header"><span class="kern-icon kern-icon--danger" aria-hidden="true"></span><span class="kern-title">Nicht verschickt</span></div><div class="kern-alert__body"><p class="kern-body">${sicher(grund)}</p></div></div>` : '');
+
 const nr = (n: number): string => `<p class="schritt">Schritt ${n} von 3</p>`;
-const erster = (f: Fehler | undefined, id: string): string => (f && Object.keys(f)[0] === id ? ' autofocus' : '');
+export const erster = (f: Fehler | undefined, id: string): string => (f && Object.keys(f)[0] === id ? ' autofocus' : '');
 
 function inhalt(s: Seite, a: Ansicht | undefined): { titel: string; html: string } {
   if (!a) return { titel: 'Bewerbung zurzeit nicht möglich', html: '<p>Das Formular ist gerade nicht erreichbar. Bitte versuchen Sie es später noch einmal.</p>' };
@@ -39,7 +43,7 @@ ${formular('code', a.id, feld({ id: 'code', label: 'Code aus der E-Mail', hinwei
 <p class="klein">Nichts angekommen oder vertippt? <a class="kern-link" href="bewerbung">Neu beginnen</a></p>` };
     case 'angaben': return { titel: 'Warum möchten Sie mitmachen?', html: `${nr(3)}
 <p>Ihre E-Mail-Adresse ist bestätigt.</p>
-${f?.['senden'] ? `<div class="kern-alert kern-alert--danger" role="alert"><div class="kern-alert__header"><span class="kern-icon kern-icon--danger" aria-hidden="true"></span><span class="kern-title">Nicht verschickt</span></div><div class="kern-alert__body"><p class="kern-body">${sicher(f['senden'])}</p></div></div>` : ''}
+${nichtVerschickt(f?.['senden'])}
 ${formular('angaben', a.id, feld({ id: 'name', label: 'Name', hinweis: 'Ein Pseudonym reicht.', wert: a.name, fehler: f?.['name'], art: `type="text" autocomplete="name" maxlength="${GRENZEN.name}"${erster(f, 'name')}` })
   + feld({ id: 'text', label: 'Begründung', hinweis: `Gern auch, welche Rolle Sie interessiert und wie viel Zeit Sie haben. Höchstens ${GRENZEN.text.toLocaleString("de-DE")} Zeichen.`, wert: a.text, fehler: f?.['text'], mehrzeilig: true, art: `rows="10" maxlength="${GRENZEN.text}"${erster(f, 'text')}` }), 'Bewerbung abschicken')}` };
     case 'fertig': return { titel: 'Ihre Bewerbung ist verschickt', html: `<p>Danke! Sie bekommen innerhalb von zwei Wochen eine Antwort per E-Mail, auch bei einer Absage.</p>

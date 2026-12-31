@@ -21,7 +21,7 @@ test('alle eigenen Links und Dateien gibt es, auch die Sprungmarken', () => {
   for (const datei of seiten(z)) {
     const html = readFileSync(join(z, datei), 'utf8');
     for (const [, ziel = ''] of html.matchAll(/(?:href|src)="([^"]*)"/g)) {
-      if (/^(https:|mailto:)/.test(ziel) || ziel === 'bewerbung') continue; // Formular, siehe bewerbung.test.ts
+      if (/^(https:|mailto:)/.test(ziel) || ['bewerbung', 'kritik'].includes(ziel)) continue; // Formular, siehe bewerbung.test.ts
       const [pfad = '', marke] = ziel.split('#');
       const voller = pfad ? join(z, dirname(datei), pfad) : join(z, datei);
       assert.ok(existsSync(voller), `${datei}: ${ziel}`);

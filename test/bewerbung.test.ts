@@ -107,7 +107,7 @@ test('wer das Formular ständig abschickt, wird abgewiesen, andere nicht', async
 
 test('jede Antwort trägt die Schutzangaben, auch Fehlerseiten', async (t) => {
   const { url } = await aufbauen(t);
-  for (const pfad of ['/', '/bewerbung', '/gibtsnicht']) {
+  for (const pfad of ['/', '/bewerbung', '/kritik', '/gibtsnicht']) {
     const { headers } = await fetch(url + pfad);
     assert.match(headers.get('content-security-policy') ?? '', /default-src 'none'.*frame-ancestors 'none'/);
     assert.doesNotMatch(headers.get('content-security-policy') ?? '', /unsafe/);
@@ -164,6 +164,21 @@ test('Formulare von fremden Seiten, zu große Anfragen und Programme werden abge
   assert.equal((await sende({ adresse: 'x'.repeat(60_000) })).status, 413);
   await sende({ adresse: 'kim@beispiel.test', kommentar: 'Werbung' });
   assert.equal(w.post.length, 0);
+});
+
+test('Kritik: das Formular läuft über den Server, Eingaben schleusen nichts ein', async (t) => {
+  const { url, w } = await aufbauen(t);
+  const marke = /name="marke" value="([^"]+)"/.exec(await (await fetch(`${url}/kritik`)).text())?.[1] ?? '';
+  const sende = (f: Record<string, string>, headers: Record<string, string> = {}) => fetch(`${url}/kritik`, { method: 'POST', body: new URLSearchParams(f), headers });
+  const falsch = await sende({ marke: '"><script>', text: '</textarea><script>x</script>', adresse: '"><script>' });
+  assert.equal(falsch.status, 422);
+  assert.doesNotMatch(await falsch.text(), /<script/);
+  w.uhr += 5_000;
+  assert.equal((await sende({ marke, text: 'x' }, { origin: 'https://fremd.test' })).status, 403);
+  await sende({ marke, text: 'x', kommentar: 'Werbung' });
+  assert.equal(w.post.length, 0);
+  assert.equal((await sende({ marke, text: 'Gute Idee' })).status, 200);
+  assert.equal(w.post.length, 1);
 });
 
 test('ohne Postfach ist das Formular aus, der Rest der Seite läuft', async (t) => {

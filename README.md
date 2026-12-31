@@ -36,6 +36,8 @@ Danach läuft die Seite unter http://localhost:8080, die Demo unter http://local
 
 **Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
 
+Wer kein GitHub nutzt, schreibt über „Kritik und Vorschläge“ auf der Webseite, auch ohne Namen.
+
 **Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
 
 | Rolle | Aufgabe | Zeit pro Woche, geschätzt |
@@ -59,7 +61,8 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 
 - `demo/`: klickbare Demo. Die Regeln für den Ablauf stehen in `demo/src/model.ts`.
 - `webseite/`: Startseite, Impressum, Datenschutz
-- `bewerbung.ts`, `server.ts`, `post.ts`: Bewerbungsformular, Webserver und E-Mail-Versand
+- `bewerbung.ts`, `kritik.ts`: Ablauf und Grenzen der beiden Formulare
+- `server.ts`, `post.ts`: Webserver und E-Mail-Versand
 - `SECURITY.md`: wie man Sicherheitslücken meldet
 - `seite.config.ts`: Adresse, Betreiber, Hoster und Löschfristen
 - `test/`: Prüfungen
