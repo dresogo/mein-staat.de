@@ -1,0 +1,46 @@
+# Läuft bei jedem Pull Request, nach jedem Merge und täglich.
+# Absichtlich ohne fremde Actions: Jede davon wäre ein weiterer Weg, Schadcode einzuschleusen.
+name: Prüfung
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pruefung:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NODE_VERSION: 24.24.0
+      NODE_SHA256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+    steps:
+      - name: Code holen
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Node.js holen und Prüfsumme vergleichen
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz"
+          echo "$NODE_SHA256  node.tar.xz" | sha256sum -c
+          tar -xf node.tar.xz
+          echo "$RUNNER_TEMP/node-v$NODE_VERSION-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Pakete installieren
+        run: npm ci
+      - name: Unterschriften der Pakete prüfen
+        run: npm audit signatures
+      - name: Tests
+        run: npm test
+      - name: Angriffe ausprobieren
+        run: npm run angriffstest

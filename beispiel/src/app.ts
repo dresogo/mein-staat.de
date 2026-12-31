@@ -6,7 +6,7 @@ import {
 import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Schritt, type Seite } from './anfrage.ts';
 import { alleEintraege, alsEntwurf, ausEntwurf, beispielSuchen, pruefeEntwurf, zaehle, type Entwurf, type Feld } from './wegweiser.ts';
 import { FOTOS, beispielMaengel, handle, neuerMangel, pruefeMangel, zusammenlegen, type Handlung } from './mangel.ts';
-import { html, Html } from './html.ts';
+import { html, Html, setze } from './html.ts';
 import { neuerTermin, standardZeiten } from './termine.ts';
 import { INHABER, leseWechsel, rolleImAntrag, siehtAnfrage, siehtAntrag, siehtMeldung, istFuer, istRolle } from './konten.ts';
 import { angehaengt, bereich, grenzeText, kontoVon, menue, schalter, seite, type Zustand } from './seiten.ts';
@@ -37,9 +37,9 @@ const sichere = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(z));
 const wo = (): string => location.hash.slice(1) || 'start';
 function zeichne(ziel?: 'oben' | 'fehler'): void {
   const hier = bereich(wo(), ICH_BIN);
-  $('kontomenue')!.innerHTML = menue(z, ICH_BIN).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`.text).join('');
-  $('schalter')!.innerHTML = schalter(z, ICH_BIN, wo()).text;
-  $('konto')!.innerHTML = seite(z, ICH_BIN, wo(), fehler, heute()).text;
+  setze($('kontomenue')!, html`${menue(z, ICH_BIN).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`)}`);
+  setze($('schalter')!, schalter(z, ICH_BIN, wo()));
+  setze($('konto')!, seite(z, ICH_BIN, wo(), fehler, heute()));
   // Stile im HTML verbietet der Server, deshalb hier.
   for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
   if (ziel === 'oben') { document.querySelector<HTMLElement>('#konto h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
@@ -280,7 +280,7 @@ function vorbelegen(): void {
 }
 
 function kopiere(): void {
-  const zelle = (t: string) => `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  const zelle = (t: string) => `"${(/^\s*[=+\-@＝＋－＠]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
   const nurZahlung = z.rolle === 'kasse'; // die Kämmerei bekommt auch in der Liste nicht mehr zu sehen als am Bildschirm
   const text = [['Aktenzeichen', 'Verein', ...(nurZahlung ? [] : ['Vorhaben']), 'Stand', ...(nurZahlung ? [] : ['Beantragt']), 'Bewilligt'], ...z.antraege.filter((a) => siehtAntrag(a, kontoVon(z, ICH_BIN))).map((a) => [a.id.toUpperCase(), a.verein, ...(nurZahlung ? [] : [a.zweck]), a.status, ...(nurZahlung ? [] : [euro(a.betrag)]), euro(a.vorschlag?.betrag ?? 0)])]
     .map((r) => r.map(zelle).join(';')).join('\n');

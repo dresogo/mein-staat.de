@@ -10,12 +10,13 @@ import { bewerbungsseite } from './webseite/bewerbung.ts';
 import { kritikseite } from './webseite/kritik.ts';
 
 const TYP: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
-// Nur eigene Dateien, keine Skripte oder Stile im HTML. Gilt für jede Antwort, auch für Fehler.
+// Nur eigene Dateien, keine Skripte oder Stile im HTML. HTML aus Skripten geht nur durch die Regel „mein-staat“
+// in beispiel/src/html.ts. Gilt für jede Antwort, auch für Fehler.
 const IMMER = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types mein-staat",
   'strict-transport-security': 'max-age=63072000',
   'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-  'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin',
+  'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 };
 const HOECHSTENS = 40_000; // Bytes je Anfrage
@@ -39,8 +40,8 @@ export function anschluss(anfrage: IncomingMessage): string {
   return netz(String(anfrage.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim() || (direkt ?? ''));
 }
 
-// Bei IPv6 hat ein einzelner Anschluss meist ein ganzes /64-Netz, also Milliarden Adressen.
-// Deshalb zählt dort nur die vordere Hälfte.
+// Bei IPv6 bekommt ein einzelner Anschluss in Deutschland oft ein ganzes /56-Netz, also 256 Netze
+// mit je Milliarden Adressen. Deshalb zählt das /56 als ein Anschluss.
 export function netz(ip: string): string {
   const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1] ?? ip;
   if (isIP(v4) === 4) return v4;
@@ -49,14 +50,17 @@ export function netz(ip: string): string {
   const a = vorn ? vorn.split(':') : [];
   const b = hinten ? hinten.split(':') : [];
   const alle = hinten === undefined ? a : [...a, ...Array<string>(8 - a.length - b.length).fill('0'), ...b];
-  return `${alle.slice(0, 4).join(':')}::/64`;
+  const viertes = (parseInt(alle[3]!, 16) & 0xff00).toString(16);
+  return `${[...alle.slice(0, 3), viertes].join(':')}::/56`;
 }
 
 const vonHier = (anfrage: IncomingMessage, s: Seite): boolean => {
   if (!['same-origin', undefined].includes(anfrage.headers['sec-fetch-site'] as string | undefined)) return false;
   const herkunft = anfrage.headers.origin;
   if (!herkunft) return true;
-  return herkunft === new URL(s.adresse).origin || (URL.canParse(herkunft) && new URL(herkunft).host === anfrage.headers.host);
+  if (herkunft === new URL(s.adresse).origin) return true;
+  // Sonst nur beim Ausprobieren auf dem eigenen Rechner. Der Host-Kopf allein beweist nichts: Jeder kann eine eigene Domain auf diesen Server zeigen lassen.
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(herkunft) && new URL(herkunft).host === anfrage.headers.host;
 };
 
 export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; post?: { adresse: string; post: Post } | undefined; jetzt?: () => number }): Server {
@@ -92,6 +96,7 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
     (async () => {
       let pfad: string;
       try { pfad = decodeURIComponent((anfrage.url ?? '/').split('?')[0]!); } catch { return text(400, 'Ungültige Adresse'); }
+      if (!pfad.startsWith('/')) return text(400, 'Ungültige Adresse'); // „GET http://fremd.test/“ würde sonst unten zur Weiterleitung dorthin
 
       // Das Ziel steht in der Konfiguration, damit niemand über den Host-Kopf umleiten kann.
       if (anfrage.headers['x-forwarded-proto'] === 'http') {

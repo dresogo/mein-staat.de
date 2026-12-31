@@ -1,6 +1,6 @@
 # Veröffentlichen bei Hetzner
 
-Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschickt. Beim Hetzner-Webhosting gibt es Node.js [ab dem Tarif L](https://docs.hetzner.com/de/managed/administration-on-konsoleh/nodejs/). Auf einem eigenen Server mit Node.js ab Version 22.18 läuft sie auch, dann entfallen die Schritte in der konsoleH.
+Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschickt. Beim Hetzner-Webhosting gibt es Node.js [ab dem Tarif L](https://docs.hetzner.com/de/managed/administration-on-konsoleh/nodejs/). Auf einem eigenen Server mit Node.js ab Version 22.24 oder 24.24 läuft sie auch, dann entfallen die Schritte in der konsoleH.
 
 **Noch nicht bei Hetzner ausprobiert.** Die Schritte folgen der Anleitung von Hetzner.
 
@@ -10,8 +10,8 @@ Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschic
 4. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
 5. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
 6. **Angaben eintragen:** In `seite.config.ts` Betreiber, Serverstandort und Löschfristen ausfüllen. Die Anschrift darf vorerst leer bleiben. Das Impressum ist dann unvollständig und kann abgemahnt werden, die Seite ist so lange für Suchmaschinen gesperrt. Webhosting betreibt Hetzner [laut eigener Angabe](https://docs.hetzner.com/de/general/company-and-policy/data-protection-at-hetzner/) in Nürnberg.
-7. **Bauen und hochladen:** `npm install` und `npm run veroeffentlichen` ausführen. Dann `dist/`, `webseite/`, alle `.ts`-Dateien aus dem Hauptordner, `package.json` und `package-lock.json` per SFTP in einen Ordner `mein-staat` im Home-Verzeichnis laden, nicht in `public_html`. Dort per SSH `NODEVERSION=24 npm ci --omit=dev --ignore-scripts` ausführen.
-8. **Node.js einschalten:** In der konsoleH unter `Node.js` als Arbeitsverzeichnis `mein-staat`, als Skriptpfad `start.ts` und Version 24 eintragen. Dazu diese Umgebungsvariablen:
+7. **Bauen und hochladen:** `npm ci` und `npm run veroeffentlichen` ausführen. Dann `dist/`, `webseite/`, alle `.ts`-Dateien aus dem Hauptordner, `package.json` und `package-lock.json` per SFTP in einen Ordner `mein-staat` im Home-Verzeichnis laden, nicht in `public_html`. Dort per SSH `NODEVERSION=24 npm ci --omit=dev --ignore-scripts` ausführen.
+8. **Node.js einschalten:** In der konsoleH unter `Node.js` als Arbeitsverzeichnis `mein-staat`, als Skriptpfad `start.ts` und Version 24 eintragen. Ist die Version älter als 24.24.0, startet die Seite nicht: Darunter hat Node.js bekannte Lücken. Dann Hetzner nach einer neueren fragen oder einen eigenen Server nehmen. Dazu diese Umgebungsvariablen:
 
 | Variable | Inhalt |
 | --- | --- |
@@ -28,15 +28,24 @@ Der Code allein reicht nicht. Vor dem Start gehört dazu:
 
 1. **Konten schützen:** Bei Hetzner und GitHub die Anmeldung in zwei Schritten einschalten, für das Postfach ein langes, eigenes Passwort nehmen. SSH nur mit Schlüssel.
 2. **`main` schützen:** In den GitHub-Einstellungen festlegen, dass Änderungen nur über Pull Requests kommen und niemand den Verlauf überschreibt.
-3. **E-Mail absichern:** Für `dresogo.de` SPF, DKIM und DMARC einrichten. Sonst kann jemand Codes und Antworten im Namen der Seite fälschen.
+3. **E-Mail absichern:** Für `dresogo.de` SPF, DKIM und DMARC einrichten. Sonst kann jemand Codes und Antworten im Namen der Seite fälschen. Bei DMARC mit `p=none` beginnen, die Berichte ansehen und dann auf `p=reject` stellen.
 4. **Echte IP-Adresse prüfen:** Nach dem Start von zwei Anschlüssen aus je einen Code anfordern. Klappt nach zehn Codes vom ersten Anschluss auch der zweite nicht mehr, sieht der Server nur die Adresse des Proxys. Dann muss `anschluss` in `server.ts` angepasst werden.
 5. **Aktuell bleiben:** Node.js und Pakete zeitnah erneuern. Dependabot meldet Lücken in Paketen, sobald es im Repository eingeschaltet ist.
+6. **Zertifikate festlegen:** Im DNS von `dresogo.de` einen CAA-Eintrag für die Zertifizierungsstelle setzen, die das Zertifikat ausstellt. Andere Stellen dürfen dann keines ausstellen. Wenn der Anbieter DNSSEC anbietet, einschalten.
+7. **Angriffe ausprobieren:** Nach dem Start und nach jeder Änderung `npm run angriffstest -- https://mein-staat-de.dresogo.de` ausführen. Der Befehl nimmt nur diese Adresse und den eigenen Rechner an, denn fremde Seiten so zu prüfen kann strafbar sein.
 
-Beim Webhosting teilen sich mehrere Kunden einen Rechner. Für eine Seite, die gezielt angegriffen wird, ist ein eigener Server die bessere Wahl. Dort die Variable `HOST` auf `127.0.0.1` setzen, damit der Server nur über den Proxy erreichbar ist, und ihn unter einem eigenen Benutzer ohne weitere Rechte starten.
+Beim Webhosting teilen sich mehrere Kunden einen Rechner. Für eine Seite, die gezielt angegriffen wird, ist ein eigener Server die bessere Wahl. Vorlagen dafür liegen in `betrieb/`:
+
+- `nginx.conf` und `mein-staat-weiter.conf` begrenzen Anfragen je Anschluss, weisen fremde Domains ab und kürzen IP-Adressen im Protokoll.
+- `mein-staat.service` startet die Seite unter einem eigenen Benutzer. Sie darf nichts schreiben, keine Programme starten und nur ihren eigenen Ordner lesen.
+
+Beide Vorlagen sind nachgestellt getestet, noch nicht auf einem echten Server. Ungetestet sind IPv6 und der E-Mail-Versand unter diesen Einschränkungen.
+
+Eine große Überlastung (DDoS) füllt die Leitung, bevor der Server etwas abweisen kann. Dagegen hilft nur der Schutz des Rechenzentrums.
 
 ## Schutz des Formulars
 
-Das Formular verschickt E-Mails an eingegebene Adressen. Damit es niemand für Spam nutzt, gelten Grenzen, die in `bewerbung.ts` stehen: 3 Codes pro E-Mail-Adresse, 10 pro IP-Adresse und 100 insgesamt in 24 Stunden, dazu höchstens 30 in einer Stunde. Bei IPv6 zählt das ganze /64-Netz als eine Adresse. Wer das Formular in einer Viertelstunde öfter als 60-mal abschickt, wird abgewiesen. Ein Code gilt 15 Minuten und höchstens fünf Versuche lang. 
+Das Formular verschickt E-Mails an eingegebene Adressen. Damit es niemand für Spam nutzt, gelten Grenzen, die in `bewerbung.ts` stehen: 3 Codes pro E-Mail-Adresse, 10 pro IP-Adresse und 100 insgesamt in 24 Stunden, dazu höchstens 30 in einer Stunde. Bei IPv6 zählt das ganze /56-Netz als eine Adresse, weil viele Anschlüsse so viele Adressen bekommen. Wer das Formular in einer Viertelstunde öfter als 60-mal abschickt, wird abgewiesen. Bei Gmail zählen Schreibweisen mit und ohne Punkte als dasselbe Postfach. Ein Code gilt 15 Minuten und höchstens fünf Versuche lang. 
 
 Die Formulare für Kritik am Projekt und für Vorschläge an den Staat verschicken nur E-Mails an das eigene Postfach, nie an eingegebene Adressen. Dort gelten je Formular 5 Nachrichten pro IP-Adresse und 100 insgesamt in 24 Stunden, höchstens 20 in einer Stunde und höchstens drei Links je Nachricht. Eine unterschriebene Marke im Formular sorgt dafür, dass es erst geladen und mindestens drei Sekunden offen sein muss. Die Werte stehen in `kritik.ts`.
 
