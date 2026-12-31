@@ -17,6 +17,7 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
   for (const [name, width, height] of [['pc', 1280, 860], ['tablet', 820, 1100], ['handy', 360, 780], ['dunkel', 1280, 860]]) {
     const p = await b.newPage({ viewport: { width, height }, colorScheme: name === 'dunkel' ? 'dark' : 'light' });
     p.on('pageerror', (e) => beanstande(name, e.message));
+    p.on('console', (m) => m.text().includes('Content Security Policy') && beanstande(name, m.text()));
     p.on('requestfailed', (r) => beanstande(name, r.url()));
     p.on('response', (r) => r.status() >= 400 && beanstandeStatus && beanstande(name, r.status(), r.url()));
     p.on('request', (r) => !r.url().startsWith(url) && beanstande(name, 'fremder Server', r.url()));

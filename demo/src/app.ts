@@ -35,6 +35,8 @@ function zeichne(ziel?: 'oben' | 'fehler'): void {
   const o = ort();
   $('rollen')!.innerHTML = html`${ROLLEN.map(([r, name, tut]) => html`<a href="#${r}-start" ${o.rolle === r && html`aria-current="true"`}><b>${name}</b><small>${tut}</small></a>`)}`.text;
   $('inhalt')!.innerHTML = seite(z, o, fehler).text;
+  // Stile im HTML verbietet der Server, deshalb hier.
+  for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
   if (ziel === 'oben') { document.querySelector<HTMLElement>('#inhalt h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
   if (ziel === 'fehler') $('fehlerliste')?.focus();
 }

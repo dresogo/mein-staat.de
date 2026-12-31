@@ -36,6 +36,12 @@ test('keine Seite lädt etwas von fremden Servern', () => {
   for (const css of ['stil.css', 'kern/kern.min.css', 'kern/fira-sans.css']) assert.doesNotMatch(readFileSync(join(z, css), 'utf8'), /url\(["']?https?:|@import/);
 });
 
+test('kein Skript und kein Stil steht direkt im HTML, sonst würde der Server es blockieren', () => {
+  const z = baue(voll);
+  for (const datei of seiten(z)) assert.doesNotMatch(readFileSync(join(z, datei), 'utf8'), /<style|<script(?![^>]*src=)|\sstyle=|\son[a-z]+=/);
+  assert.match(readFileSync(join(z, '.well-known/security.txt'), 'utf8'), /^Contact: mailto:kim@beispiel\.test\nExpires: \d{4}-/);
+});
+
 test('fehlende Angaben sind sichtbar und halten Suchmaschinen fern', () => {
   const z = baue(leer);
   assert.equal(fehlendeAngaben(leer).length, 10);

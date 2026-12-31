@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { GRENZEN, type Nachricht } from '../bewerbung.ts';
 import { postfach } from '../post.ts';
 import { seite } from '../seite.config.ts';
-import { webserver } from '../server.ts';
+import { ANFRAGEN, netz, webserver } from '../server.ts';
 
 type Antwort = { status: number; html: string; id: string };
 async function aufbauen(t: TestContext, ohnePost = false) {
@@ -71,10 +71,58 @@ test('Grenzen pro Adresse, pro Anschluss und insgesamt, nach einem Tag geht es w
   assert.equal(w.post.length, GRENZEN.proAdresse);
   for (let i = 0; i < 15; i++) await sende({ adresse: `a${i}@beispiel.test` }, { 'x-forwarded-for': `1.2.3.${i}, 10.0.0.9` });
   assert.equal(w.post.length, GRENZEN.proAdresse + GRENZEN.proAnschluss, 'ein erfundener Eintrag vorn hilft nicht');
-  for (let i = 0; i < 120; i++) await sende({ adresse: `b${i}@beispiel.test` }, { 'x-forwarded-for': `10.0.2.${i}` });
+  for (let i = 0; i < 40; i++) await sende({ adresse: `b${i}@beispiel.test` }, { 'x-forwarded-for': `10.0.2.${i}` });
+  assert.equal(w.post.length, GRENZEN.proStunde);
+  for (let h = 0; h < 4; h++) {
+    w.uhr += 60 * 60_000;
+    for (let i = 0; i < 40; i++) await sende({ adresse: `c${h}-${i}@beispiel.test` }, { 'x-forwarded-for': `10.0.${h + 3}.${i}` });
+  }
   assert.equal(w.post.length, GRENZEN.gesamt);
   w.uhr += 24 * 60 * 60_000;
   assert.equal((await sende({ adresse: 'kim@beispiel.test' })).status, 200);
+});
+
+test('name+zusatz und IPv6-Adressen aus demselben Netz umgehen die Grenzen nicht', async (t) => {
+  const { sende, w } = await aufbauen(t);
+  for (let i = 0; i < 6; i++) await sende({ adresse: `kim+${i}@beispiel.test` }, { 'x-forwarded-for': `10.0.0.${i}` });
+  assert.equal(w.post.length, GRENZEN.proAdresse);
+  for (let i = 0; i < 15; i++) await sende({ adresse: `a${i}@beispiel.test` }, { 'x-forwarded-for': `2001:db8:1:2:${i}::1` });
+  assert.equal(w.post.length, GRENZEN.proAdresse + GRENZEN.proAnschluss);
+  assert.equal(netz('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(netz('2001:0DB8:0:0:1::'), '2001:db8:0:0::/64');
+  assert.equal(netz('::1'), '0:0:0:0::/64');
+  assert.equal(netz('::ffff:1.2.3.4'), '1.2.3.4');
+  for (const x of ['', 'quatsch', '1.2.3.4:80', 'fe80::1%eth0', '<x>']) assert.equal(netz(x), 'unbekannt', x);
+});
+
+test('wer das Formular ständig abschickt, wird abgewiesen, andere nicht', async (t) => {
+  const { sende, w } = await aufbauen(t);
+  const von = (ip: string) => sende({ schritt: 'code', id: 'geraten', code: '123456' }, { 'x-forwarded-for': ip });
+  for (let i = 0; i < ANFRAGEN.formular; i++) assert.equal((await von('10.0.0.1')).status, 422);
+  assert.equal((await von('10.0.0.1')).status, 429);
+  assert.equal((await von('10.0.0.2')).status, 422);
+  w.uhr += ANFRAGEN.je;
+  assert.equal((await von('10.0.0.1')).status, 422);
+});
+
+test('jede Antwort trägt die Schutzangaben, auch Fehlerseiten', async (t) => {
+  const { url } = await aufbauen(t);
+  for (const pfad of ['/', '/bewerbung', '/gibtsnicht']) {
+    const { headers } = await fetch(url + pfad);
+    assert.match(headers.get('content-security-policy') ?? '', /default-src 'none'.*frame-ancestors 'none'/);
+    assert.doesNotMatch(headers.get('content-security-policy') ?? '', /unsafe/);
+    assert.equal(headers.get('strict-transport-security'), 'max-age=63072000');
+    assert.equal(headers.get('x-content-type-options'), 'nosniff');
+  }
+});
+
+test('unverschlüsselte Aufrufe gehen immer zur eigenen Adresse, nie zu einer fremden', async (t) => {
+  const { url } = await aufbauen(t);
+  for (const [pfad, ziel] of [['/impressum.html', '/impressum.html'], ['//fremd.test/x', '/fremd.test/x'], ['/%5Cfremd.test', '/%5Cfremd.test'], ['/%0d%0aX-A:b', '/%0D%0AX-A:b']] as const) {
+    const [status, location] = await new Promise<[number, string]>((ok, nein) => request({ port: new URL(url).port, host: '127.0.0.1', path: pfad, headers: { 'x-forwarded-proto': 'http', host: 'fremd.test' } }, (r) => { r.resume(); ok([r.statusCode ?? 0, r.headers.location ?? '']); }).on('error', nein).end());
+    assert.equal(status, 308);
+    assert.equal(location, seite.adresse + ziel);
+  }
 });
 
 test('ungültige Adressen, auch mehrere auf einmal oder mit Zeilenumbruch, bekommen keine E-Mail', async (t) => {
@@ -112,6 +160,7 @@ test('Formulare von fremden Seiten, zu große Anfragen und Programme werden abge
   const { sende, w } = await aufbauen(t);
   assert.equal((await sende({ adresse: 'kim@beispiel.test' }, { origin: 'https://fremd.test' })).status, 403);
   assert.equal((await sende({ adresse: 'kim@beispiel.test' }, { origin: 'null' })).status, 403);
+  assert.equal((await sende({ adresse: 'kim@beispiel.test' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await sende({ adresse: 'x'.repeat(60_000) })).status, 413);
   await sende({ adresse: 'kim@beispiel.test', kommentar: 'Werbung' });
   assert.equal(w.post.length, 0);

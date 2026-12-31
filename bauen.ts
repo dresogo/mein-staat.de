@@ -23,6 +23,13 @@ export function bauen(ziel: string, s: Seite = standard): void {
   ] as const) writeFileSync(join(ziel, datei), inhalt);
   for (const datei of ['stil.css', 'symbol.svg', 'kern', 'bilder']) cpSync(join(hier, 'webseite', datei), join(ziel, datei), { recursive: true });
 
+  // Wohin man Sicherheitslücken meldet (RFC 9116). Läuft nach einem Jahr ab und wird bei jedem Bauen erneuert.
+  if (s.betreiber.email.trim()) {
+    mkdirSync(join(ziel, '.well-known'));
+    const ablauf = new Date(Date.now() + 360 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+    writeFileSync(join(ziel, '.well-known/security.txt'), `Contact: mailto:${s.betreiber.email}\nExpires: ${ablauf}T00:00:00Z\nPreferred-Languages: de, en\nCanonical: ${s.adresse.replace(/\/$/, '')}/.well-known/security.txt\nPolicy: ${s.code}/blob/main/SECURITY.md\n`);
+  }
+
   const kern = join(hier, 'node_modules/@kern-ux/native');
   cpSync(join(kern, 'dist/kern.min.css'), join(ziel, 'kern/kern.min.css'));
   for (const schnitt of ['Regular', 'Medium', 'SemiBold', 'Bold']) {
@@ -30,7 +37,7 @@ export function bauen(ziel: string, s: Seite = standard): void {
   }
 
   mkdirSync(join(ziel, 'demo'));
-  cpSync(join(hier, 'demo/index.html'), join(ziel, 'demo/index.html'));
+  for (const datei of ['index.html', 'stil.css']) cpSync(join(hier, 'demo', datei), join(ziel, 'demo', datei));
   execFileSync(process.execPath, [join(hier, 'node_modules/typescript/bin/tsc'), '-p', join(hier, 'tsconfig.demo.json'), '--outDir', join(ziel, 'demo')], { stdio: 'inherit' });
 }
 

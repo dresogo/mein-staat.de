@@ -1,0 +1,7 @@
+# Meldet Sicherheitslücken und Updates der eingebundenen Pakete als Pull Request.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly

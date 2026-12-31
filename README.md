@@ -60,6 +60,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 - `demo/`: klickbare Demo. Die Regeln für den Ablauf stehen in `demo/src/model.ts`.
 - `webseite/`: Startseite, Impressum, Datenschutz
 - `bewerbung.ts`, `server.ts`, `post.ts`: Bewerbungsformular, Webserver und E-Mail-Versand
+- `SECURITY.md`: wie man Sicherheitslücken meldet
 - `seite.config.ts`: Adresse, Betreiber, Hoster und Löschfristen
 - `test/`: Prüfungen
 

@@ -203,7 +203,7 @@ function freigabeStart(z: Zustand): Html {
 }
 function kasseStart(z: Zustand): Html {
   const t = topf(z.antraege);
-  const breite = (n: number) => new Html(`style="width:${(Math.max(0, n) / REGEL.topf) * 100}%"`);
+  const breite = (n: number) => html`data-breite="${(Math.max(0, n) / REGEL.topf) * 100}"`;
   return html`${kopf('Vereinsförderung im Haushalt', `Angemeldet als ${NAMEN.kasse}, Kämmerei`, knopf('Liste kopieren', 'kopieren', 'secondary'))}
     <section class="topf"><p class="gross">${euro(t.frei)} <span>von ${euro(REGEL.topf)} noch frei</span></p>
       <div class="balken" aria-hidden="true"><i class="a" ${breite(t.ausgezahlt)}></i><i class="b" ${breite(t.bewilligt)}></i><i class="c" ${breite(t.beantragt)}></i></div>
