@@ -206,7 +206,7 @@ function bescheid(a: Antrag): Html {
 }
 
 function aufgabe(z: Zustand, a: Antrag, r: Rolle, f: Fehler[]): Html {
-  const box = (titel: string, inhalt: Html) => html`<section class="aufgabe"><h2 class="kern-heading-medium">${titel}</h2>${inhalt}</section>`;
+  const box = (titel: string, inhalt: Html, art = '') => html`<section class="aufgabe ${art}"><h2 class="kern-heading-medium">${titel}</h2>${inhalt}</section>`;
   if (darf(a, r, 'antworten')) return box('Rückfrage beantworten', html`<blockquote>${a.rueckfragen.at(-1)!.frage}</blockquote>${fehlerliste(f)}
     ${feld(z, f, 'antwort', 'Ihre Antwort', { mehrzeilig: true })}${ANLAGEN.some((x) => !a.anlagen.includes(x)) && html`<p class="kern-body"><b>Fehlende Unterlagen</b></p>${unterlagen(z, a.id, ANLAGEN.filter((x) => !a.anlagen.includes(x)))}`}
     <div class="knoepfe">${knopf('Antwort senden', 'antworten')}</div>`);
@@ -216,14 +216,16 @@ function aufgabe(z: Zustand, a: Antrag, r: Rolle, f: Fehler[]): Html {
   if (darf(a, r, 'vorschlagen')) {
     const art = z.felder['art'] ?? 'bewilligen';
     const punkte = pruefpunkte(a);
-    return html`${box('Automatische Vorprüfung', html`<ul class="punkte">${punkte.map((p) => html`<li><span class="kern-icon kern-icon--${p.ok ? 'success' : 'warning'}" role="img" aria-label="${p.ok ? 'In Ordnung' : 'Bitte prüfen'}"></span><span>${p.text}</span></li>`)}</ul><p class="neben">Die Entscheidung trifft immer ein Mensch.</p>`)}
-      ${a.zurueck && hinweis('warning', 'Zurück von der Freigabe', a.zurueck)}
-      ${box('Entscheidung vorschlagen', html`${fehlerliste(f)}<fieldset class="kern-fieldset"><legend class="kern-label">Vorschlag</legend><div class="kern-fieldset__body">
+    const fehlt = punkte.some((p) => !p.ok);
+    const entscheiden = box('Entscheidung vorschlagen', html`${fehlerliste(f.filter((x) => x.feld !== 'frage'))}<fieldset class="kern-fieldset"><legend class="kern-label">Vorschlag</legend><div class="kern-fieldset__body">
         ${[['bewilligen', 'Bewilligen'], ['ablehnen', 'Ablehnen']].map(([w, t]) => html`<div class="kern-form-check"><input class="kern-form-check__radio" type="radio" name="art" id="art-${w}" value="${w}" ${art === w && new Html('checked')}><label class="kern-label" for="art-${w}">${t}</label></div>`)}</div></fieldset>
         <div id="nur-ja" ${art === 'ablehnen' && new Html('hidden')}>${feld(z, f, 'bewilligt', 'Zuschuss in Euro', { modus: 'decimal', hilfe: `Beantragt ${euro(a.betrag)}, möglich ${euro(hoechstens(a.kosten))}` })}</div>
-        ${feld(z, f, 'begruendung', 'Begründung für den Bescheid', { mehrzeilig: true })}<div class="knoepfe">${knopf('Zur Freigabe geben', 'vorschlagen')}</div>`)}
-      <details class="aufgabe" ${(f.some((x) => x.feld === 'frage') || !!z.felder['frage'] || punkte.some((p) => !p.ok)) && new Html('open')}><summary class="kern-title">Rückfrage an den Verein stellen</summary>
+        ${feld(z, f, 'begruendung', 'Begründung für den Bescheid', { mehrzeilig: true })}<div class="knoepfe">${knopf('Zur Freigabe geben', 'vorschlagen')}</div>`);
+    const nachfragen = html`<details class="aufgabe" ${(f.some((x) => x.feld === 'frage') || !!z.felder['frage'] || fehlt) && new Html('open')}><summary class="kern-title">Rückfrage an den Verein stellen</summary>${fehlerliste(f.filter((x) => x.feld === 'frage'))}
         ${feld(z, f, 'frage', 'Ihre Frage', { mehrzeilig: true })}<div class="knoepfe">${knopf('Rückfrage senden', 'fragen', 'secondary')}</div></details>`;
+    return html`${box('Automatische Vorprüfung', html`<ul class="punkte">${punkte.map((p) => html`<li><span class="kern-icon kern-icon--${p.ok ? 'success' : 'warning'}" role="img" aria-label="${p.ok ? 'In Ordnung' : 'Bitte prüfen'}"></span><span>${p.text}</span></li>`)}</ul><p class="neben">Die Entscheidung trifft immer ein Mensch.</p>`, 'ruhig')}
+      ${a.zurueck && hinweis('warning', 'Zurück von der Freigabe', a.zurueck)}
+      ${fehlt ? [nachfragen, entscheiden] : [entscheiden, nachfragen]}`;
   }
   if (darf(a, r, 'freigeben')) return box('Bescheid freigeben', html`<p class="kern-body">Vorbereitet von ${a.vorschlag!.von}. Erst mit Ihrer Freigabe geht der Bescheid an den Verein.</p>${bescheid(a)}${fehlerliste(f)}
     <div class="knoepfe">${knopf('Freigeben und zustellen', 'freigeben')}</div>
@@ -254,15 +256,17 @@ function vorgang(z: Zustand, a: Antrag, k: Konto, f: Fehler[]): Html {
   const r = rolleImAntrag(k);
   if (!r) return nichtGefunden();
   if (r === 'kasse') return auszahlung(a);
+  const antrag = html`<section><h2 class="kern-heading-medium">Antrag</h2><p class="kern-body">${a.beschreibung}</p>
+        <dl class="kern-description-list">${paar('Zeitraum', `${datum(a.beginn)} bis ${datum(a.ende)}`)}${paar('Gesamtkosten', euro(a.kosten))}${paar('Beantragt', euro(a.betrag))}${paar('Unterlagen', a.anlagen.join(', ') || 'keine')}</dl></section>`;
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>
     ${kopf(a.zweck, html`${a.verein}, Aktenzeichen ${a.id.toUpperCase()}`, marke(a.status))}${weg(a)}
     <div class="spalten"><div>
       ${n && n[0] !== r && wechsel(k.seite, n[0] === 'verein' ? 'verein' : AMT_ZU[n[0]], a.id, n[1], n[0] !== 'verein' || a.verein === EIGENER_VEREIN)}
       ${a.status === 'abgeschlossen' && hinweis('success', 'Vorgang abgeschlossen', a.rueckzahlung ? `${euro(a.rueckzahlung)} werden zurückgefordert.` : 'Der Nachweis ist anerkannt.')}
+      ${r !== 'verein' && antrag /* Das Amt liest erst den Antrag und entscheidet dann. */}
       ${aufgabe(z, a, r, f)}
       ${a.bescheidAm && html`<section><h2 class="kern-heading-medium">Bescheid</h2>${bescheid(a)}</section>`}
-      <section><h2 class="kern-heading-medium">Antrag</h2><p class="kern-body">${a.beschreibung}</p>
-        <dl class="kern-description-list">${paar('Zeitraum', `${datum(a.beginn)} bis ${datum(a.ende)}`)}${paar('Gesamtkosten', euro(a.kosten))}${paar('Beantragt', euro(a.betrag))}${paar('Unterlagen', a.anlagen.join(', ') || 'keine')}</dl></section>
+      ${r === 'verein' && antrag}
     </div><aside><h2 class="kern-heading-small">Verlauf</h2><ol class="verlauf">${[...a.verlauf].reverse().map((e) => html`<li><b>${e.was}</b><small>${e.wer}, ${kurz(e.am)}</small></li>`)}</ol>
       ${a.rueckfragen.map((q) => html`<div class="frage"><h3 class="kern-title">Rückfrage</h3><p>${q.frage}</p>${q.antwort && html`<p><b>Antwort:</b> ${q.antwort}</p>`}</div>`)}</aside></div>`;
 }
@@ -443,7 +447,7 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[], heute: stri
   }
 }
 /** Menü und Schalter in der Kopfzeile. Punkte ohne Zugriff fehlen ganz. */
-export const menue = (z: Zustand, s: Seite): [string, string][] => (s === 'kommune' ? ROLLEN[z.rolle].menue : [['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge'], ['hilfe', 'Hilfe']]);
+export const menue = (z: Zustand, s: Seite): [string, string][] => (s === 'kommune' ? ROLLEN[z.rolle].menue : [['start', 'Start'], ['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge'], ['hilfe', 'Hilfe']]);
 export function schalter(z: Zustand, s: Seite, wo: string): Html {
   const wahl: [string, string][] = s === 'buerger' ? [['ich', 'mich selbst'], ['verein', EIGENER_VEREIN]] : Object.entries(ROLLEN).map(([r, x]) => [r, `${x.name}, ${x.stelle}`]);
   const an = s === 'buerger' ? z.fuer : z.rolle;

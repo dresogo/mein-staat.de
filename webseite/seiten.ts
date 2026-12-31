@@ -31,16 +31,16 @@ ${fertig ? `<link rel="canonical" href="${sicher(adresse)}">` : '<meta name="rob
 <aside class="privat" aria-label="Hinweis zum Betreiber"><p class="breite"><strong>Privates Hobbyprojekt, kein Angebot einer Behörde.</strong> Echte Anträge stellen Sie bei Ihrer Gemeinde.</p></aside>
 <header class="kopf breite">
 <a class="marke" href="${o.konto ? '#start' : 'index.html'}"><span>${sicher(s.name)}<small>nicht offiziell</small></span></a>
-${o.konto ? `<nav id="kontomenue" aria-label="Menü im Beispielkonto">${o.konto.menue.map(([ziel, name]) => `<a href="#${ziel}">${name}</a>`).join('')}</nav>` : `<nav aria-label="Hauptmenü"><a href="${start}#beispiele">Beispiele</a><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="vorschlag">Vorschläge</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a></nav>`}
+${o.konto ? `<nav id="kontomenue" aria-label="Menü im Beispielkonto">${o.konto.menue.map(([ziel, name]) => `<a href="#${ziel}">${name}</a>`).join('')}</nav>` : `<nav aria-label="Hauptmenü"><a href="${start}#beispiele">Beispiele</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a><a href="vorschlag"${o.datei === 'vorschlag' ? ' aria-current="page"' : ''}>Vorschläge</a></nav>`}
 </header>${o.konto ? `
 <section class="angemeldet" aria-label="Beispielkonto"><div class="breite"><p><b>Angemeldet als ${o.konto.wer}</b><span>Beispielkonto, Vorgänge sind erfunden</span></p>
 <div id="schalter"></div>
-<p><a href="${o.konto.andere[0]}">${o.konto.andere[1]}</a><button type="button" data-tun="neustart">Von vorn beginnen</button><a href="index.html">Beispiel verlassen</a></p></div></section>` : ''}
+<p><a href="${o.konto.andere[0]}">${o.konto.andere[1]}</a><button type="button" data-tun="neustart">Neu beginnen</button><a href="index.html">Verlassen</a></p></div></section>` : ''}
 <main id="inhalt">
 ${o.inhalt}
 </main>
 <footer><div class="breite">
-<p>${sicher(s.name)} ist ein privates Projekt. Code unter der Lizenz <a class="kern-link" href="${sicher(s.code)}/blob/main/LICENSE">AGPL-3.0</a>, Gestaltung mit <a class="kern-link" href="https://www.designsystem.gov.de/">KERN</a>.</p>
+<p>${sicher(s.name)} ist ein privates Projekt. <a class="kern-link" href="${sicher(s.code)}">Code auf GitHub</a> unter der Lizenz <a class="kern-link" href="${sicher(s.code)}/blob/main/LICENSE">AGPL-3.0</a>, Gestaltung mit <a class="kern-link" href="https://www.designsystem.gov.de/">KERN</a>.</p>
 <nav aria-label="Rechtliches"><a class="kern-link" href="vorschlag">Vorschlag an den Staat</a><a class="kern-link" href="kritik">Kritik am Projekt</a><a class="kern-link" href="impressum.html">Impressum</a><a class="kern-link" href="datenschutz.html">Datenschutz</a></nav>
 </div></footer>
 </body>
@@ -54,10 +54,10 @@ const konto = (datei: string, seite: string, titel: string, beschreibung: string
 <p id="meldung" role="status"></p>`,
 });
 export const beispielBuerger = konto('beispiel-buerger.html', 'buerger', 'Beispiel: angemeldet als Bürger', 'So sieht es aus, wenn jemand als Bürger angemeldet ist. Alle Daten sind erfunden.', {
-  wer: 'Kim Beispiel', menue: [['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge'], ['hilfe', 'Hilfe']], andere: ['beispiel-kommune.html', 'Als Kommune ansehen'],
+  wer: 'Kim Beispiel', menue: [['start', 'Start'], ['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge'], ['hilfe', 'Hilfe']], andere: ['beispiel-kommune.html', 'Zur Amtsseite'],
 });
 export const beispielKommune = konto('beispiel-kommune.html', 'kommune', 'Beispiel: angemeldet als Kommune', 'So sieht es aus, wenn eine Kommune angemeldet ist. Alle Daten sind erfunden.', {
-  wer: 'Stadt Musterstadt', menue: [['start', 'Heute'], ['vorgaenge', 'Vorgänge']], andere: ['beispiel-buerger.html', 'Als Bürger ansehen'],
+  wer: 'Stadt Musterstadt', menue: [['start', 'Heute'], ['vorgaenge', 'Vorgänge']], andere: ['beispiel-buerger.html', 'Zur Bürgerseite'],
 });
 
 // Wer, was, und in welcher Beispielansicht man es sieht
@@ -89,7 +89,7 @@ const ROLLEN: [string, string, string][] = [
 const frage = (was: string, antwort: string): string => `<details class="kern-accordion"><summary class="kern-accordion__header"><span class="kern-title">${was}</span></summary><section class="kern-accordion__body"><p class="kern-body">${antwort}</p></section></details>`;
 
 const ansicht = (titel: string, text: string, bild: string, alt: string, knopf: string): string => `<div>
-<img src="bilder/beispiel-${bild}.png" alt="${alt}" width="1500" height="960" loading="lazy">
+<img src="bilder/beispiel-${bild}.png" alt="${alt}" width="1500" height="1060" loading="lazy">
 <h3 class="kern-heading-medium">${titel}</h3>
 <p>${text}</p>
 <p><a class="kern-btn kern-btn--primary" href="beispiel-${bild}.html"><span class="kern-label">${knopf}</span></a></p>
@@ -104,6 +104,7 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 <h1 class="kern-heading-display">Vom Antrag bis zum Bescheid in einer Webapp</h1>
 <p>${sicher(s.name)} ist der Versuch, Anträge an Gemeinden einfacher zu machen: eine offene Plattform, auf der Bürger und Ämter am selben Vorgang arbeiten.</p>
 <p class="tun"><a class="kern-btn kern-btn--primary" href="beispiel-buerger.html"><span class="kern-label">Als Bürger ansehen</span></a><a class="kern-btn kern-btn--primary" href="beispiel-kommune.html"><span class="kern-label">Als Kommune ansehen</span></a></p>
+<p class="klein">Beide Beispielkonten öffnen sich ohne Anmeldung. Alle Vorgänge darin sind erfunden.</p>
 </div>
 </div></section>
 
@@ -118,9 +119,10 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 </section>
 
 <section class="breite zwei" id="beispiele" aria-labelledby="seiten">
-<h2 class="kern-heading-large" id="seiten">Zwei Seiten, ein Vorgang</h2>
-${ansicht('Als Bürger', 'Kim Beispiel findet alle Anliegen über Suche und Themen, bucht Termine, stellt Fragen und handelt auf Wunsch für den eigenen Verein.', 'buerger', 'Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die Wahl eines Termins für den Ausweis.', 'Als Bürger ansehen')}
-${ansicht('Als Kommune', 'Fünf Beschäftigte von Musterstadt zum Durchwechseln. Das Bürgerbüro sieht Fragen, die Kämmerei nur Zahlungen. Alles andere bleibt gesperrt.', 'kommune', 'Startseite von Alex Muster im Bürgerbüro: zwei Fragen warten auf eine Antwort.', 'Als Kommune ansehen')}
+<div class="einleitung"><h2 class="kern-heading-large" id="seiten">Zwei Seiten, ein Vorgang</h2>
+<p>Zum Ausprobieren: Stellen Sie als Kim Beispiel eine Frage und beantworten Sie sie danach als Musterstadt.</p></div>
+${ansicht('Als Bürger', 'Kim Beispiel findet alle Anliegen über Suche und Themen, bucht Termine, stellt Fragen und handelt auf Wunsch für den eigenen Verein.', 'buerger', 'Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die nächste Aufgabe, einen Termin für den Ausweis zu wählen.', 'Als Bürger ansehen')}
+${ansicht('Als Kommune', 'Neun Beschäftigte von Musterstadt zum Durchwechseln. Das Bürgerbüro sieht Fragen, die Kämmerei nur Zahlungen. Alles andere bleibt gesperrt.', 'kommune', 'Startseite von Alex Muster im Bürgerbüro: zwei Fragen warten auf eine Antwort.', 'Als Kommune ansehen')}
 </section>
 
 <section class="flaeche" id="ablauf" aria-labelledby="ablauf-titel"><div class="breite geteilt">
@@ -139,15 +141,22 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <h2 class="kern-heading-large" id="stand-titel">So weit ist das Projekt</h2>
 <p>Stand: ${sicher(s.stand)}. Bisher arbeitet keine Kommune mit der Plattform.</p>
 <ol class="etappen">
-<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für 19 Anliegen nach Themen, getrennte Sichten für Privates, Verein und neun Rollen in der Kommune, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch, Mängelmeldungen und den Vereinszuschuss.</p></li>
+<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten zum Ausprobieren. Sie zeigen:</p><ul>
+<li>Auskunft zu 19 Anliegen, mit Suche und Themen</li>
+<li>Fragen und Antworten zwischen Bürgern und Amt</li>
+<li>Termine und ein nachgestelltes Videogespräch</li>
+<li>Mängel in der Stadt melden und beheben</li>
+<li>Zuschuss für Vereine, vom Antrag bis zum Nachweis</li>
+<li>eigene Ansichten für neun Beschäftigte der Kommune</li>
+</ul></li>
 <li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
-<li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
+<li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und echte Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
 </ol>
 </section>
 
 <section class="flaeche" id="mitmachen" aria-labelledby="mitmachen-titel"><div class="breite geteilt">
 <div>
-<h2 class="kern-heading-large" id="mitmachen-titel">Mitarbeiten</h2>
+<h2 class="kern-heading-large" id="mitmachen-titel">Mitmachen</h2>
 <p>Das Projekt sucht Leute, die regelmäßig ein paar Stunden Zeit haben. Die Mitarbeit ist ehrenamtlich. Einen Lebenslauf brauchen Sie nicht.</p>
 <p class="tun"><a class="kern-btn kern-btn--primary" href="bewerbung"><span class="kern-label">Jetzt bewerben</span></a></p>
 <p class="klein">Sie bestätigen Ihre E-Mail-Adresse und schreiben, warum Sie mitmachen möchten. Was mit Ihren Angaben passiert, steht unter <a class="kern-link" href="datenschutz.html#bewerbung">Datenschutz</a>.</p>
@@ -193,26 +202,17 @@ ${frage('Was heißt offener Code?', `Alle können nachlesen, wie die Plattform f
 </div>
 </section>
 
-<section class="breite geteilt" id="vorschlag" aria-labelledby="vorschlag-titel">
-<h2 class="kern-heading-large" id="vorschlag-titel">Was soll der Staat einfacher machen?</h2>
+<section class="flaeche" id="vorschlag" aria-label="Vorschläge und Kritik"><div class="breite zwei">
 <div>
-<p>Zu viele Formulare, doppelte Nachweise, lange Wege: Schlagen Sie vor, was wegfallen oder besser laufen kann. Das geht anonym, ohne Namen und ohne E-Mail-Adresse. Wir sammeln die Vorschläge. An eine Behörde gehen sie zurzeit nicht.</p>
+<h2 class="kern-heading-large">Was soll der Staat einfacher machen?</h2>
+<p>Zu viele Formulare, doppelte Nachweise, lange Wege: Schlagen Sie vor, was wegfallen oder besser laufen kann. Das geht ohne Namen und ohne E-Mail-Adresse. Wir sammeln die Vorschläge. An eine Behörde gehen sie zurzeit nicht.</p>
 <p class="tun"><a class="kern-btn kern-btn--primary" href="vorschlag"><span class="kern-label">Vorschlag machen</span></a></p>
 </div>
-</section>
-
-<section class="breite geteilt" id="kritik" aria-labelledby="kritik-titel">
-<h2 class="kern-heading-large" id="kritik-titel">Kritik am Projekt</h2>
 <div>
+<h2 class="kern-heading-large">Was ist hier unklar?</h2>
 <p>Was fehlt auf dieser Seite oder in den Beispielkonten, was ist unverständlich? Schreiben Sie es uns, gern auch ohne Namen.</p>
 <p class="tun"><a class="kern-btn kern-btn--secondary" href="kritik"><span class="kern-label">Kritik schreiben</span></a></p>
 </div>
-</section>
-
-<section class="schluss"><div class="breite" data-kern-theme="dark">
-<h2 class="kern-heading-large">Beide Seiten ansehen</h2>
-<p>Stellen Sie als Kim Beispiel eine Frage und beantworten Sie sie danach als Musterstadt.</p>
-<p class="tun"><a class="kern-btn kern-btn--primary" href="beispiel-buerger.html"><span class="kern-label">Als Bürger ansehen</span></a><a class="kern-btn kern-btn--primary" href="beispiel-kommune.html"><span class="kern-label">Als Kommune ansehen</span></a><a class="kern-btn kern-btn--secondary" href="${sicher(s.code)}"><span class="kern-label">Code auf GitHub ansehen</span></a><a class="kern-btn kern-btn--secondary" href="${sicher(s.code)}/issues"><span class="kern-label">Fehler oder Idee melden</span></a></p>
 </div></section>`,
 });
 

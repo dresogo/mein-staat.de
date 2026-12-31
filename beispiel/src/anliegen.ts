@@ -17,7 +17,7 @@ export const suchfeld = (z: Zustand): Html => html`<form id="suche" role="search
   <div><input class="kern-form-input__input" id="suchwort" name="suchwort" type="search" maxlength="80" value="${z.felder['suchwort']}" autocomplete="off">${absenden('Suchen')}</div></form>`;
 
 const liste = (eintraege: Eintrag[]) => html`<ul class="auswahl">${eintraege.map((e) => html`<li><div><a class="kern-link" href="#a-${e.id}">${e.was}</a><p>${e.kurz}</p></div><small class="art ${artVon(e)}">${ARTEN[artVon(e)]}</small></li>`)}</ul>`;
-const legende = html`<dl class="legende"><div><dt class="art hier">${ARTEN.hier}</dt><dd>Antrag, Termin oder Frage in dieser Webapp</dd></div><div><dt class="art amt">${ARTEN.amt}</dt><dd>Erklärung und Link zur Behörde</dd></div><div><dt class="art info">${ARTEN.info}</dt><dd>Zuständigkeit und Hinweise</dd></div></dl>`;
+const legende = html`<dl class="legende"><div><dt class="art hier">${ARTEN.hier}</dt><dd>Antrag oder Meldung in dieser Webapp</dd></div><div><dt class="art termin">${ARTEN.termin}</dt><dd>Erledigt wird es im Bürgerbüro. Termin und Fragen gehen hier.</dd></div><div><dt class="art amt">${ARTEN.amt}</dt><dd>Erklärung und Link zur Behörde</dd></div><div><dt class="art info">${ARTEN.info}</dt><dd>Zuständigkeit und Hinweise</dd></div></dl>`;
 const nichtDabei = () => html`<div class="weiter"><p><b>Nicht dabei?</b> Fragen Sie das Bürgerbüro, es nennt Ihnen die richtige Stelle.</p>${link('Frage stellen', 'frage', 'secondary')}</div>`;
 
 /** Alle Lebenslagen, auch die noch leeren. Bürgern wird nichts vorenthalten. */
@@ -63,9 +63,9 @@ export function anliegenSeite(z: Zustand, id: string): Html {
       ${e.gut && html`<section><h2 class="kern-heading-medium">Gut zu wissen</h2><p class="kern-body">${e.gut}</p></section>`}
       <p class="neben">${e.eigen ? `Von Musterstadt zuletzt geändert am ${datum(e.geprueft)}. Musterstadt ist erfunden.` : `Anhand öffentlicher Quellen geprüft am ${datum(e.geprueft)}. Im Einzelfall kann Ihre Gemeinde mehr verlangen.`}</p>
     </div><aside class="feld-blau"><h2 class="kern-heading-medium">Zuständig</h2><p>${e.stelle}</p>
-      ${adresse && html`<a class="kern-btn kern-btn--primary" href="${adresse}" rel="noreferrer"><span class="kern-label">${adressName(adresse)}</span></a><p class="hell">Der Link führt zu einer echten Seite des Staates.</p>`}
       ${e.antrag === 'mangel' ? html`${link('Mangel melden', 'mangel')}${link('Was schon gemeldet ist', 'meldungen')}` : e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein. Sie dürfen für den ${EIGENER_VEREIN} handeln.</p>${link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
-      ${e.thema ? html`${link('Termin buchen', `termin-${e.id}`)}${link('Frage stellen', `frage-${e.id}`)}` : !e.antrag && html`<p class="hell">Musterstadt entscheidet darüber nicht und bietet dafür keine Termine an.</p>`}</aside></div>`;
+      ${e.thema ? html`${link('Termin buchen', `termin-${e.id}`)}${link('Frage stellen', `frage-${e.id}`)}` : !e.antrag && html`<p class="hell">Musterstadt entscheidet darüber nicht und bietet dafür keine Termine an.</p>`}
+      ${adresse && html`<a class="kern-btn kern-btn--primary" href="${adresse}" rel="noreferrer"><span class="kern-label">Weiter zu ${adressName(adresse)}</span></a><p class="hell">Der Link führt zu einer echten Seite des Staates.</p>`}</aside></div>`;
 }
 
 export function terminWahl(z: Zustand, id: string, heute: string): Html {

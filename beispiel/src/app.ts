@@ -34,12 +34,14 @@ function lade(): void {
 }
 const sichere = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(z)); } catch { /* siehe oben */ } };
 
+const NAME = document.title.split(', ').at(-1)!;
 const wo = (): string => location.hash.slice(1) || 'start';
 function zeichne(ziel?: 'oben' | 'fehler'): void {
   const hier = bereich(wo(), ICH_BIN);
   setze($('kontomenue')!, html`${menue(z, ICH_BIN).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`)}`);
   setze($('schalter')!, schalter(z, ICH_BIN, wo()));
   setze($('konto')!, seite(z, ICH_BIN, wo(), fehler, heute()));
+  document.title = `${fehler.length ? 'Fehler: ' : ''}${document.querySelector('#konto h1')?.textContent ?? 'Beispiel'}, ${NAME}`;
   // Stile im HTML verbietet der Server, deshalb hier.
   for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
   if (ziel === 'oben') { document.querySelector<HTMLElement>('#konto h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
@@ -310,7 +312,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (was === 'beispiel') {
-    Object.assign(z.felder, { zweck: 'Trikots für die Mädchenmannschaft', beschreibung: 'Unsere neue Mädchenmannschaft mit 22 Spielerinnen startet im Frühjahr in den Ligabetrieb. Wir schaffen einen Satz Trikots und Trainingsmaterial an.', beginn: plusTage(heute(), 45), ende: plusTage(heute(), 75), kosten: '3.200,00', betrag: '1.600,00' });
+    Object.assign(z.felder, { zweck: 'Trikots für die Mädchenmannschaft', beschreibung: 'Unsere neue Mädchenmannschaft mit 22 Spielerinnen startet bald in den Ligabetrieb. Wir schaffen einen Satz Trikots und Trainingsmaterial an.', beginn: plusTage(heute(), 45), ende: plusTage(heute(), 75), kosten: '3.200,00', betrag: '1.600,00' });
     z.anlagen = [...z.anlagen.filter((x) => !x.startsWith('neu:')), 'neu:Vereinssatzung', 'neu:Kostenplan']; fehler = []; sichere(); zeichne('oben'); melde('Ausgefüllt, ein Dokument fehlt absichtlich'); return;
   }
   tue(was as Aktion['art']);

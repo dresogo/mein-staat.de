@@ -82,3 +82,9 @@ test('Mängel: Fremde sehen nur die geprüfte Fassung, Ungeprüftes gibt es für
   const text = seite(zu, 'buerger', 'mm-019', [], H).text;
   assert.match(text, /&lt;i&gt;Loch/); assert.doesNotMatch(text, /<i>|Sascha|Nachbar|Mina|Parkplatz|vorhanden/);
 });
+test('Das Amt sieht den Antrag vor der Entscheidung, bei fehlenden Unterlagen kommt die Rückfrage zuerst', () => {
+  const folge = (t: string, ...was: string[]) => { const n = was.map((w) => t.indexOf(`>${w}<`)); assert.ok(n.every((x, i) => x >= 0 && (i === 0 || x > n[i - 1]!)), was.join(', ')); };
+  folge(amt('foerderung', 'vf-012'), 'Antrag', 'Automatische Vorprüfung', 'Rückfrage an den Verein stellen', 'Entscheidung vorschlagen');
+  folge(amt('leitung', 'vf-013'), 'Antrag', 'Bescheid freigeben');
+  folge(amt('tiefbau', 'mm-018'), 'Meldung', 'Wie ist der Stand?');
+});
