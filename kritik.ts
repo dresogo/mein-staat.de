@@ -3,7 +3,7 @@
 // vorschlag  Vorschläge an den Staat, immer anonym, dafür mit Thema
 // Nichts wird gespeichert, die Nachricht geht als E-Mail an das Postfach.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { gueltigeAdresse, melde, saubererText, type Fehler, type Post } from './bewerbung.ts';
+import { fremderText, gueltigeAdresse, melde, saubererText, type Fehler, type Post } from './bewerbung.ts';
 
 export type Art = 'kritik' | 'vorschlag';
 export type KritikAnsicht = { schritt: 'schreiben'; marke: string; text?: string; adresse?: string; thema?: string; fehler?: Fehler } | { schritt: 'fertig' };
@@ -69,7 +69,7 @@ export class Kritik {
     try {
       await this.#post({
         an: this.#postfach, betreff: anonym ? `Vorschlag an den Staat: ${thema}` : `Kritik oder Vorschlag zu ${this.#name}`,
-        text: anonym ? `Thema: ${thema}\n\n${text}` : `${text}\n\n---\nE-Mail für eine Antwort: ${adresse ? `${adresse}\nAchtung, nicht bestätigt: Die Adresse kann falsch sein oder jemand anderem gehören.` : 'keine angegeben'}`,
+        text: anonym ? `Thema: ${thema}\n\n${fremderText(text)}` : `E-Mail für eine Antwort: ${adresse ? `${adresse}\nAchtung, nicht bestätigt: Die Adresse kann falsch sein oder jemand anderem gehören.` : 'keine angegeben'}\n\n${fremderText(text)}`,
       });
     } catch (e) {
       melde(e);

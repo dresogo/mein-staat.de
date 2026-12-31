@@ -21,12 +21,12 @@ Die häufigsten Anliegen kommen zuerst. Wo es einen amtlichen Onlinedienst gibt,
 
 ## Ausprobieren
 
-Gebraucht wird [Node.js](https://nodejs.org/) ab Version 22.18.
+Gebraucht wird [Node.js](https://nodejs.org/) ab Version 22.24 oder 24.24. Ältere haben bekannte Lücken.
 
 ```
 git clone https://github.com/dresogo/mein-staat.de.git
 cd mein-staat.de
-npm install
+npm ci
 npm run ansehen
 ```
 
@@ -55,7 +55,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 - Nur Code, Bilder und Texte beisteuern, die du weitergeben darfst. Du behältst dein Urheberrecht und stellst den Beitrag unter die AGPL-3.0.
 - Keine Wappen, Bundesadler oder andere Hoheitszeichen und keine Zugangsdaten.
 - Bausteine aus Deutschland haben Vorrang, wenn es brauchbare gibt.
-- Vor dem Pull Request `npm test` ausführen, bei Änderungen an der Oberfläche auch `npm run klicktest`.
+- Vor dem Pull Request `npm test` und `npm run angriffstest` ausführen, bei Änderungen an der Oberfläche auch `npm run klicktest`.
 
 ## Aufbau
 
@@ -65,7 +65,9 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 - `server.ts`, `post.ts`: Webserver und E-Mail-Versand
 - `SECURITY.md`: wie man Sicherheitslücken meldet
 - `seite.config.ts`: Adresse, Betreiber, Hoster und Löschfristen
-- `test/`: Prüfungen
+- `laufzeit.ts`: welche Versionen von Node.js sicher genug sind
+- `betrieb/`: Vorlagen für einen eigenen Server
+- `test/`: Prüfungen, darunter `test/angriffe.ts` mit nachgestellten Angriffen
 
 | Befehl | Was passiert |
 | --- | --- |
@@ -74,6 +76,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `npm run veroeffentlichen` | baut nur, wenn alle Angaben in `seite.config.ts` stehen |
 | `npm start` | startet den Webserver mit echtem E-Mail-Versand |
 | `npm test` | prüft Typen, Links, die Regeln der Beispielkonten und die Bewerbung |
+| `npm run angriffstest` | probiert bekannte Angriffe auf dem eigenen Rechner aus |
 | `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
 
 Wie die Seite auf den Server kommt, steht in der [Anleitung für Hetzner](docs/veroeffentlichen.md).

@@ -1,0 +1,56 @@
+# Startet die Webseite auf einem eigenen Server und sperrt sie ein: Wer das Programm kapert,
+# kann damit keine Dateien ändern, keine anderen Programme starten und nicht an den Rest des Servers.
+# Nach /etc/systemd/system/ kopieren. Die Seite liegt in /opt/mein-staat und gehört root.
+[Unit]
+Description=mein-staat.de
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+# Mit Node.js 26 zusätzlich --allow-net angeben, 22 und 24 kennen das nicht.
+ExecStart=/usr/bin/node --permission --allow-fs-read=/opt/mein-staat --disallow-code-generation-from-strings --disable-proto=delete /opt/mein-staat/start.ts
+WorkingDirectory=/opt/mein-staat
+Environment=HOST=127.0.0.1 PORT=8080 NODE_ENV=production
+# Enthält nur die Zeile MAIL_PASSWORT=…, gehört root, Rechte 600.
+EnvironmentFile=/etc/mein-staat/geheim.env
+Restart=always
+RestartSec=5
+
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+InaccessiblePaths=-/etc/mein-staat -/etc/letsencrypt -/root
+UMask=0077
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=4096
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

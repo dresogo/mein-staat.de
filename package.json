@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.0"
   },
   "scripts": {
     "bauen": "node bauen.ts",
@@ -13,12 +13,13 @@
     "ansehen": "node bauen.ts && node ansehen.ts",
     "start": "node start.ts",
     "test": "tsc && node --test test/*.test.ts",
+    "angriffstest": "node bauen.ts && node test/angriffe.ts",
     "klicktest": "node bauen.ts && node test/klick.cjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "axe-core": "^4.14.1",
-    "typescript": "^7.1.2"
+    "@types/node": "26.6.12",
+    "axe-core": "4.14.1",
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "@kern-ux/native": "2.10.1",

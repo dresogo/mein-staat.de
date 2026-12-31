@@ -19,12 +19,20 @@ export const GRENZEN = { codeGueltig: 15 * MINUTE, angabenGueltig: 2 * 60 * MINU
 
 type Vorgang = { adresse: string; code: string; versuche: number; bestaetigt: boolean; bis: number };
 
-const ADRESSE = /^[^\s@<>(),;:"\\[\]\p{Cc}]{1,64}@(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+[\p{L}\d-]{2,}$/u;
+// Auch ohne unsichtbare Zeichen (Cf), sonst sieht eine Adresse aus wie eine andere.
+const ADRESSE = /^[^\s@<>(),;:"\\[\]\p{Cc}\p{Cf}]{1,64}@(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+[\p{L}\d-]{2,}$/u;
 // Viele Anbieter stellen name+irgendwas@ und name@ demselben Postfach zu.
-const postfachVon = (adresse: string): string => adresse.normalize('NFKC').toLowerCase().replace(/\+[^@]*@/, '@');
+// Bei Gmail zählen außerdem Punkte nicht: k.im@ und kim@ sind dasselbe Postfach.
+const postfachVon = (adresse: string): string => {
+  const [vorn = '', domain = ''] = adresse.normalize('NFKC').toLowerCase().replace(/\+[^@]*@/, '@').split('@');
+  return /^(gmail|googlemail)\.com$/.test(domain) ? `${vorn.replaceAll('.', '')}@gmail.com` : `${vorn}@${domain}`;
+};
 export const gueltigeAdresse = (a: string): boolean => a.length <= 254 && ADRESSE.test(a);
 // Ohne Steuerzeichen und ohne Zeichen, die die Leserichtung umdrehen und so etwas vortäuschen.
 export const saubererText = (t: string): string => t.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]|[\u202A-\u202E\u2066-\u2069]/gu, '').trim();
+// Fremder Text steht in der E-Mail immer hinter „> “ und unter einer Warnung. Sonst könnte jemand unsere
+// eigenen Zeilen nachmachen, zum Beispiel „mit Code bestätigt“, oder sich als Hoster ausgeben.
+export const fremderText = (t: string): string => `Achtung, dieser Text kommt von außen. Keine Links öffnen, keine Zugangsdaten eingeben, auch wenn er von Hetzner, GitHub oder einer Behörde zu kommen scheint.\n\n${t.split('\n').map((z) => `> ${z}`).join('\n')}`;
 const ZU_ALT = 'Die Zeit ist abgelaufen. Bitte fordern Sie einen neuen Code an.';
 
 export class Bewerbungen {
@@ -113,7 +121,7 @@ export class Bewerbungen {
     if (Object.keys(fehler).length) return { schritt: 'angaben', id, name, text, fehler };
     this.#vorgaenge.delete(id); // sofort weg, damit ein Doppelklick nicht zweimal sendet
     try {
-      await this.#post({ an: this.#postfach, antwortAn: v.adresse, betreff: `Bewerbung von ${name}`, text: `Name: ${name}\nE-Mail (mit Code bestätigt): ${v.adresse}\n\nWarum ich mitmachen möchte:\n\n${text}` });
+      await this.#post({ an: this.#postfach, antwortAn: v.adresse, betreff: `Bewerbung von ${name}`, text: `Name: ${name}\nE-Mail (mit Code bestätigt): ${v.adresse}\n\nWarum ich mitmachen möchte:\n\n${fremderText(text)}` });
     } catch (e) {
       melde(e);
       this.#vorgaenge.set(id, v);
