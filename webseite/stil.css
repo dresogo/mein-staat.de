@@ -67,7 +67,14 @@ footer nav{display:flex;gap:8px 24px}footer nav a{padding-block:10px}
 .lesen{padding-top:clamp(32px,5vw,64px)}
 .lesen>*{max-width:42rem}
 .lesen h1{margin-bottom:20px}.lesen h2{margin:32px 0 4px}
-.lesen p+p,.lesen address+p{margin-top:12px}
+.lesen p+p,.lesen address+p{margin-top:12px}.bewerbung form{display:grid;gap:24px;margin:28px 0}
+.bewerbung .schritt{font-size:1rem;margin-bottom:12px}
+.bewerbung textarea{resize:vertical;min-height:12rem;height:auto}
+.bewerbung .klein{font-size:1rem}.bewerbung .klein .kern-link{font-size:inherit}
+.bewerbung .adresse{overflow-wrap:anywhere}
+.bewerbung .kern-alert{margin-top:20px}
+.falle{position:absolute;left:-9999px}
+
 address{font-style:normal}
 
 @media(max-width:900px){.geteilt{grid-template-columns:minmax(0,1fr)}}

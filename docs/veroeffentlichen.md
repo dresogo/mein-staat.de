@@ -1,10 +1,28 @@
 # Veröffentlichen bei Hetzner
 
-Diese Schritte gelten für Webhosting mit der Verwaltung konsoleH. Bei einem eigenen Cloud-Server oder einer reinen Domain läuft es anders.
+Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschickt. Beim Hetzner-Webhosting gibt es Node.js [ab dem Tarif L](https://docs.hetzner.com/de/managed/administration-on-konsoleh/nodejs/). Auf einem eigenen Server mit Node.js ab Version 22.18 läuft sie auch, dann entfallen die Schritte in der konsoleH.
 
-1. **Subdomain anlegen:** In der konsoleH die Domain auswählen, links auf `Subdomains`, Name `mein-staat-de` und als Zielverzeichnis zum Beispiel `mein-staat` eintragen. Das Verzeichnis entsteht unter `public_html`. Bis die Subdomain erreichbar ist, können 24 Stunden vergehen. ([Anleitung](https://docs.hetzner.com/de/managed/domain-and-dns/subdomain/))
-2. **HTTPS einschalten:** Unter `SSL/HTTPS` bei der Subdomain ein kostenloses Zertifikat installieren. ([Anleitung](https://docs.hetzner.com/de/managed/ssl/ssl-guide/))
-3. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
-4. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
-5. **Angaben eintragen:** In `seite.config.ts` Betreiber, Serverstandort, Löschfrist und die Adresse für Bewerbungen ausfüllen. Webhosting betreibt Hetzner [laut eigener Angabe](https://docs.hetzner.com/de/general/company-and-policy/data-protection-at-hetzner/) in Nürnberg.
-6. **Bauen und hochladen:** `npm run veroeffentlichen` ausführen und den Inhalt von `dist/` per SFTP in das Zielverzeichnis laden. Ein Node-Server ist nicht nötig, es sind reine Dateien.
+**Noch nicht bei Hetzner ausprobiert.** Die Schritte folgen der Anleitung von Hetzner.
+
+1. **Adresse anlegen:** `mein-staat-de.dresogo.de` in der konsoleH als eigene [Domain](https://docs.hetzner.com/de/managed/domain-and-dns/order-domain) anlegen, nicht als Subdomain. Für Subdomains lässt sich Node.js [laut Hetzner](https://docs.hetzner.com/de/managed/domain-and-dns/subdomain/) nicht einschalten.
+2. **Postfach anlegen:** Eine E-Mail-Adresse nur für Bewerbungen. Das Passwort gehört weder ins Repository noch in einen Chat.
+3. **HTTPS einschalten:** Unter `SSL/HTTPS` ein kostenloses Zertifikat installieren. ([Anleitung](https://docs.hetzner.com/de/managed/ssl/ssl-guide/))
+4. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
+5. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
+6. **Angaben eintragen:** In `seite.config.ts` Betreiber, Serverstandort und Löschfristen ausfüllen. Webhosting betreibt Hetzner [laut eigener Angabe](https://docs.hetzner.com/de/general/company-and-policy/data-protection-at-hetzner/) in Nürnberg.
+7. **Bauen und hochladen:** `npm install` und `npm run veroeffentlichen` ausführen. Dann `dist/`, `webseite/`, alle `.ts`-Dateien aus dem Hauptordner, `package.json` und `package-lock.json` per SFTP in einen Ordner `mein-staat` im Home-Verzeichnis laden, nicht in `public_html`. Dort per SSH `NODEVERSION=24 npm ci --omit=dev` ausführen.
+8. **Node.js einschalten:** In der konsoleH unter `Node.js` als Arbeitsverzeichnis `mein-staat`, als Skriptpfad `start.ts` und Version 24 eintragen. Dazu diese Umgebungsvariablen:
+
+| Variable | Inhalt |
+| --- | --- |
+| `MAIL_ADRESSE` | Adresse des Postfachs. Von dort gehen die Codes raus, dort kommen Bewerbungen an. |
+| `MAIL_PASSWORT` | Passwort des Postfachs |
+| `MAIL_SERVER`, `MAIL_PORT` | nur nötig, wenn es nicht `mail.your-server.de` und `587` sind |
+
+9. **Ausprobieren:** Einmal selbst bewerben und prüfen, ob Code und Bewerbung ankommen.
+
+Fehlen Adresse oder Passwort, läuft die Seite trotzdem. Das Formular zeigt dann, dass es gerade nicht erreichbar ist.
+
+## Schutz des Formulars
+
+Das Formular verschickt E-Mails an eingegebene Adressen. Damit es niemand für Spam nutzt, gelten Grenzen, die in `bewerbung.ts` stehen: 3 Codes pro E-Mail-Adresse, 10 pro IP-Adresse und 100 insgesamt in 24 Stunden. Ein Code gilt 15 Minuten und höchstens fünf Versuche lang. Die Zähler liegen im Arbeitsspeicher und beginnen nach einem Neustart bei null, deshalb darf der Server nur in einem Prozess laufen.

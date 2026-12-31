@@ -1,9 +1,9 @@
 import type { Seite } from '../seite.config.ts';
 
-const sicher = (t: string): string => t.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`);
+export const sicher = (t: string): string => t.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`);
 const angabe = (t: string, was: string): string => (t.trim() ? sicher(t) : `<mark>${was} fehlt noch</mark>`);
 
-function rahmen(s: Seite, fertig: boolean, o: { datei: string; titel: string; beschreibung: string; inhalt: string }): string {
+export function rahmen(s: Seite, fertig: boolean, o: { datei: string; titel: string; beschreibung: string; inhalt: string }): string {
   const adresse = `${s.adresse.replace(/\/$/, '')}/${o.datei === 'index.html' ? '' : o.datei}`;
   const start = o.datei === 'index.html' ? '' : 'index.html';
   return `<!DOCTYPE html>
@@ -57,6 +57,7 @@ const herkunft = (s: Seite): [string, string, string][] => [
   ['Schrift', 'Fira Sans', 'In Berlin gezeichnet, im Auftrag von Mozilla aus den USA'],
   ['Server', angabe(s.hoster.name, 'Anbieter'), s.hoster.standort ? `Deutsches Unternehmen, Server in ${sicher(s.hoster.standort)}` : 'Deutsches Unternehmen, der Server soll in Deutschland stehen'],
   ['Programmiersprache', 'TypeScript', 'USA, von Microsoft, frei lizenziert'],
+  ['Webserver', 'Node.js', 'USA, frei lizenziert, von einer Stiftung getragen'],
   ['Ablage des Codes', 'GitHub', 'USA, gehört zu Microsoft'],
 ];
 
@@ -66,11 +67,6 @@ const ROLLEN: [string, string, string][] = [
   ['Entwicklung', 'einzelne Aufgaben in TypeScript umsetzen, Code gegenlesen', '2 bis 5 Stunden'],
   ['Gestaltung und Texte', 'Barrierefreiheit, Anleitungen und einfache Sprache', '1 bis 3 Stunden'],
 ];
-
-// Öffnet das E-Mail-Programm mit vorbereiteten Fragen. So braucht die Seite kein Formular und keinen Server.
-const bewerbung = (s: Seite): string => `mailto:${encodeURIComponent(s.bewerbung.email.trim()).replace('%40', '@')}?subject=${encodeURIComponent(`Mitarbeit bei ${s.name}`)}&body=${encodeURIComponent([
-  'Name oder Pseudonym:', 'Gewünschte Rolle:', 'Zeit pro Woche:', 'Warum ich mitmachen möchte:', 'Arbeitsprobe, falls vorhanden (Link):',
-].join('\r\n\r\n'))}`;
 
 const frage = (was: string, antwort: string): string => `<details class="kern-accordion"><summary class="kern-accordion__header"><span class="kern-title">${was}</span></summary><section class="kern-accordion__body"><p class="kern-body">${antwort}</p></section></details>`;
 
@@ -132,8 +128,8 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <div>
 <h2 class="kern-heading-large" id="mitmachen-titel">Mitarbeiten</h2>
 <p>Das Projekt sucht Leute, die regelmäßig ein paar Stunden Zeit haben. Die Mitarbeit ist ehrenamtlich. Einen Lebenslauf brauchen Sie nicht.</p>
-<p class="tun"><a class="kern-btn kern-btn--primary" href="${sicher(bewerbung(s))}"><span class="kern-label">Per E-Mail bewerben</span></a></p>
-<p class="klein">Der Knopf öffnet Ihr E-Mail-Programm mit den Fragen. Sie können auch direkt schreiben: ${angabe(s.bewerbung.email, 'Adresse für Bewerbungen')}. Was mit Ihren Angaben passiert, steht unter <a class="kern-link" href="datenschutz.html#bewerbung">Datenschutz</a>.</p>
+<p class="tun"><a class="kern-btn kern-btn--primary" href="bewerbung"><span class="kern-label">Jetzt bewerben</span></a></p>
+<p class="klein">Sie bestätigen Ihre E-Mail-Adresse und schreiben, warum Sie mitmachen möchten. Was mit Ihren Angaben passiert, steht unter <a class="kern-link" href="datenschutz.html#bewerbung">Datenschutz</a>.</p>
 </div>
 <div>
 <div class="kern-table-responsive" tabindex="0" role="region" aria-label="Tabelle der Rollen"><table class="kern-table">
@@ -171,7 +167,7 @@ ${frage('Kann ich hier einen echten Antrag stellen?', 'Nein. Die Demo verschickt
 ${frage('Was passiert mit dem, was ich in der Demo eingebe?', 'Es bleibt in Ihrem Browser und wird nicht übertragen. Mehr dazu steht unter <a class="kern-link" href="datenschutz.html">Datenschutz</a>.')}
 ${frage('Kann meine Gemeinde die Plattform schon nutzen?', 'Noch nicht. Es gibt weder eine Anmeldung noch einen Server für echte Daten. Die Demo zeigt aber, wie die Arbeit damit aussehen soll.')}
 ${frage('Verdient jemand Geld mit dem Projekt?', 'Zurzeit nicht. Später könnten Betrieb und Support für Kommunen Geld kosten. Der Code bleibt offen.')}
-${frage('Kann ich mitarbeiten, wenn ich noch nicht 18 bin?', 'Ja, mit Zustimmung Ihrer Eltern. Schreiben Sie das bitte in die Bewerbung.')}
+${frage('Kann ich mitarbeiten, wenn ich noch nicht 18 bin?', 'Ja, mit Zustimmung Ihrer Eltern. Schreiben Sie das bitte in die Begründung.')}
 ${frage('Was heißt offener Code?', `Alle können nachlesen, wie die Plattform funktioniert, und sie weiterentwickeln. Der Code steht unter der Lizenz AGPL-3.0: Wer ihn verändert und als Dienst anbietet, muss seine Änderungen offenlegen.`)}
 </div>
 </section>
@@ -217,8 +213,10 @@ ${anschrift(s)}
 <h2 class="kern-heading-medium">E-Mail</h2>
 <p>Wenn Sie eine E-Mail schreiben, werden Ihre Adresse und der Inhalt genutzt, um zu antworten. Rechtsgrundlage ist ebenfalls Artikel 6 Absatz 1 Buchstabe f. Die Nachricht wird gelöscht, sobald sie nicht mehr gebraucht wird und keine gesetzliche Pflicht entgegensteht.</p>
 <h2 class="kern-heading-medium" id="bewerbung">Bewerbung zur Mitarbeit</h2>
-<p>Der Knopf „Per E-Mail bewerben“ öffnet nur Ihr E-Mail-Programm. Übertragen wird erst etwas, wenn Sie die Nachricht abschicken. Gefragt wird nach Name oder Pseudonym, Rolle, Zeit pro Woche, Ihrem Grund und auf Wunsch einer Arbeitsprobe. Bitte schicken Sie keine Zeugnisse, Fotos oder Angaben zur Gesundheit.</p>
-<p>Die Angaben dienen nur dazu, über die Mitarbeit zu entscheiden und Ihnen zu antworten. Rechtsgrundlage ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, passende Mitwirkende zu finden. Nach einer Absage werden sie gelöscht nach: ${angabe(s.bewerbung.geloeschtNach, 'Frist')}. Wenn Sie mitarbeiten, bleiben sie gespeichert, solange Sie zum Team gehören. Sie können Ihre Bewerbung jederzeit zurückziehen, dann wird sie gelöscht.</p>
+<p>Für eine Bewerbung geben Sie Ihre E-Mail-Adresse, einen Namen oder ein Pseudonym und eine Begründung ein. An die Adresse geht zuerst ein Code. So kann niemand eine fremde Adresse benutzen. Bitte schreiben Sie nichts über Gesundheit, Religion oder politische Ansichten.</p>
+<p>Adresse und Code liegen bis zum Abschicken nur im Arbeitsspeicher des Servers, längstens zwei Stunden. Damit niemand über das Formular massenhaft E-Mails verschickt, merkt sich der Server außerdem 24 Stunden lang, an welche E-Mail-Adresse und von welcher IP-Adresse aus ein Code angefordert wurde. Danach löscht er beides.</p>
+<p>Die fertige Bewerbung geht als E-Mail an ein Postfach bei der Firma ${angabe(s.hoster.name, 'Anbieter')} und dient nur dazu, über die Mitarbeit zu entscheiden und Ihnen zu antworten. Rechtsgrundlage ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, passende Mitwirkende zu finden und Missbrauch zu verhindern.</p>
+<p>Nach einer Absage wird die Bewerbung gelöscht nach: ${angabe(s.bewerbung.geloeschtNach, 'Frist')}. Wenn Sie mitarbeiten, bleibt sie gespeichert, solange Sie zum Team gehören. Sie können sie jederzeit zurückziehen, dann wird sie gelöscht.</p>
 <h2 class="kern-heading-medium">Ihre Rechte</h2>
 <p>Sie können Auskunft über Ihre Daten verlangen und sie berichtigen, löschen oder einschränken lassen. Der Verarbeitung auf Grundlage berechtigter Interessen können Sie widersprechen. Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel an Ihrem Wohnort.</p>
 </article>`,

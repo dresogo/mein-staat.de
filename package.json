@@ -11,6 +11,7 @@
     "bauen": "node bauen.ts",
     "veroeffentlichen": "node bauen.ts --veroeffentlichen",
     "ansehen": "node bauen.ts && node ansehen.ts",
+    "start": "node start.ts",
     "test": "tsc && node --test test/*.test.ts",
     "klicktest": "node bauen.ts && node test/klick.cjs"
   },
@@ -20,6 +21,7 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@kern-ux/native": "2.10.1"
+    "@kern-ux/native": "2.10.1",
+    "nodemailer": "^11.4.1"
   }
 }

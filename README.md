@@ -36,7 +36,7 @@ Danach läuft die Seite unter http://localhost:8080, die Demo unter http://local
 
 **Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
 
-**Fürs feste Team** kannst du dich über den Knopf „Per E-Mail bewerben“ auf der Webseite bewerben. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
+**Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
 
 | Rolle | Aufgabe | Zeit pro Woche, geschätzt |
 | --- | --- | --- |
@@ -59,15 +59,17 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 
 - `demo/`: klickbare Demo. Die Regeln für den Ablauf stehen in `demo/src/model.ts`.
 - `webseite/`: Startseite, Impressum, Datenschutz
-- `seite.config.ts`: Adresse, Betreiber, Hoster und Kontakt für Bewerbungen
+- `bewerbung.ts`, `server.ts`, `post.ts`: Bewerbungsformular, Webserver und E-Mail-Versand
+- `seite.config.ts`: Adresse, Betreiber, Hoster und Löschfristen
 - `test/`: Prüfungen
 
 | Befehl | Was passiert |
 | --- | --- |
-| `npm run ansehen` | baut die Seite und zeigt sie lokal an |
+| `npm run ansehen` | baut die Seite und zeigt sie lokal an. E-Mails erscheinen im Terminal, statt verschickt zu werden. |
 | `npm run bauen` | baut die Seite nach `dist/`, auch wenn Angaben fehlen |
 | `npm run veroeffentlichen` | baut nur, wenn alle Angaben in `seite.config.ts` stehen |
-| `npm test` | prüft Typen, Links und die Regeln der Demo |
+| `npm start` | startet den Webserver mit echtem E-Mail-Versand |
+| `npm test` | prüft Typen, Links, die Regeln der Demo und die Bewerbung |
 | `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
 
 Wie die Seite auf den Server kommt, steht in der [Anleitung für Hetzner](docs/veroeffentlichen.md).

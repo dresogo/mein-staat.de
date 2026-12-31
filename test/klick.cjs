@@ -3,10 +3,12 @@
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const axe = require('node:fs').readFileSync(require.resolve('axe-core'), 'utf8');
 const bilder = process.argv[2];
 const url = 'http://localhost:8181/';
 const server = spawn(process.execPath, [path.join(__dirname, '../ansehen.ts')], { env: { ...process.env, PORT: '8181' } });
 let schlecht = 0;
+let beanstandeStatus = true;
 const beanstande = (...t) => { schlecht++; console.log(...t); };
 
 (async () => {
@@ -16,13 +18,13 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     const p = await b.newPage({ viewport: { width, height }, colorScheme: name === 'dunkel' ? 'dark' : 'light' });
     p.on('pageerror', (e) => beanstande(name, e.message));
     p.on('requestfailed', (r) => beanstande(name, r.url()));
-    p.on('response', (r) => r.status() >= 400 && beanstande(name, r.status(), r.url()));
+    p.on('response', (r) => r.status() >= 400 && beanstandeStatus && beanstande(name, r.status(), r.url()));
     p.on('request', (r) => !r.url().startsWith(url) && beanstande(name, 'fremder Server', r.url()));
     const pruefe = async (was) => {
       await p.evaluate(async () => { await document.fonts.ready; for (const i of document.images) { i.loading = 'eager'; await i.decode(); } });
       if (bilder) await p.screenshot({ path: `${bilder}/${name}-${was}.png`, fullPage: true });
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) beanstande(name, was, 'zu breit');
-      await p.addScriptTag({ path: require.resolve('axe-core') });
+      await p.evaluate(axe);
       for (const v of (await p.evaluate(() => axe.run())).violations) beanstande(name, was, v.id, v.nodes.map((n) => n.target).join(' | '));
     };
     await p.goto(url); await pruefe('start');
@@ -30,6 +32,20 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.getByRole('link', { name: 'Kämmerei zahlt' }).click();
     await p.locator('#rollen a[aria-current]', { hasText: 'Kämmerei' }).waitFor();
     for (const s of ['impressum', 'datenschutz']) { await p.goto(`${url}${s}.html`); await pruefe(s); }
+    await p.goto(url); await p.getByRole('link', { name: 'Jetzt bewerben' }).click();
+    await p.getByRole('heading', { name: 'Zur Mitarbeit bewerben' }).waitFor(); await pruefe('bewerbung-1');
+    const erwartet = beanstandeStatus; beanstandeStatus = false; // Eingabefehler antworten mit 422
+    await p.getByLabel('E-Mail-Adresse').fill('kim'); await p.getByRole('button', { name: 'Code zuschicken' }).click();
+    await p.getByText('Geben Sie eine vollständige').waitFor(); await pruefe('bewerbung-1-fehler');
+    beanstandeStatus = erwartet;
+    const mail = new Promise((r) => server.stdout.once('data', (d) => r(/lautet: (\d{6})/.exec(d)[1])));
+    await p.getByLabel('E-Mail-Adresse').fill(`${name}@beispiel.test`); await p.keyboard.press('Enter');
+    await p.getByRole('heading', { name: 'Code eingeben' }).waitFor(); await pruefe('bewerbung-2');
+    await p.getByLabel('Code aus der E-Mail').fill(await mail); await p.getByRole('button', { name: 'Code prüfen' }).click();
+    await p.getByRole('heading', { name: 'Warum möchten Sie mitmachen?' }).waitFor(); await pruefe('bewerbung-3');
+    await p.getByRole('textbox', { name: 'Name' }).fill('Kim Beispiel'); await p.getByLabel('Begründung').fill('Ich arbeite in einer Verwaltung und will es besser machen.');
+    await p.getByRole('button', { name: 'Bewerbung abschicken' }).click();
+    await p.getByRole('heading', { name: 'Ihre Bewerbung ist verschickt' }).waitFor(); await pruefe('bewerbung-4');
     await p.goto(url); await p.getByRole('link', { name: 'Demo ausprobieren' }).click();
     await p.getByRole('heading', { level: 1 }).waitFor(); await pruefe('demo');
     await p.getByRole('link', { name: 'Zurück zu mein-staat.de' }).click(); await p.waitForURL(/index\.html$/);
