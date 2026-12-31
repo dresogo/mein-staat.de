@@ -1,7 +1,8 @@
 // Fragen ans Amt mit Terminvergabe. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
 import { NAMEN, alsDatum, plusTage } from './zuschuss.ts';
+import { freieTage, standardZeiten, type Zeiten } from './termine.ts';
 
-export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Urkunden', 'Müll und Gebühren', 'Etwas anderes'];
+export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Etwas anderes'];
 export const ICH = 'Kim Beispiel';
 export const BUERO = 'Bürgerbüro Musterstadt'; // Bürger schreiben ans Amt, nicht an einzelne Beschäftigte.
 
@@ -41,7 +42,7 @@ export const ANTWORT_WERKTAGE = 3;
 export function antwortBis(a: Anfrage): string | undefined {
   if (a.status !== 'offen') return undefined;
   const letzteAntwort = a.nachrichten.map((n) => n.von).lastIndexOf('kommune');
-  let tag = a.nachrichten[letzteAntwort + 1]!.am;
+  let tag = (a.nachrichten[letzteAntwort + 1] ?? a.nachrichten.at(-1)!).am;
   for (let n = 0; n < ANTWORT_WERKTAGE;) { tag = plusTage(tag, 1); if (![0, 6].includes(alsDatum(tag).getDay())) n++; }
   return tag;
 }
@@ -58,6 +59,8 @@ export function gelesen(a: Anfrage, seite: Seite, heute: string): Anfrage {
 export const BAUSTEINE: Record<string, string> = {
   'Ausweis und Pass': 'Sie brauchen ein neues digitales Passfoto. Das können Sie bei uns im Bürgerbüro machen. Bringen Sie bitte Ihren alten Ausweis mit.',
   Umzug: 'Eine Person kann die ganze Familie ummelden, wenn alle gemeinsam umziehen. Bringen Sie bitte alle Ausweise und die Bestätigung des Vermieters mit.',
+  Führungszeugnis: 'Am schnellsten geht es online beim Bundesamt für Justiz. Bei uns im Bürgerbüro geht es auch, bringen Sie dafür bitte Ihren Ausweis mit.',
+  Gewerbe: 'Bringen Sie bitte Ihren Ausweis mit. Für ein Handwerk brauchen wir außerdem die Eintragung in die Handwerksrolle.',
   Urkunden: 'Eine Geburtsurkunde stellt das Standesamt des Geburtsortes aus. War das Musterstadt, bekommen Sie die Urkunde bei uns. Bringen Sie bitte Ihren Ausweis mit.',
   'Müll und Gebühren': 'Bitte schreiben Sie uns noch das Aktenzeichen. Es steht oben auf Ihrem Gebührenbescheid.',
 };
@@ -67,29 +70,22 @@ export const terminText = (t: string): string => {
   return `${alsDatum(tag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}, ${zeit} Uhr`;
 };
 
-/** Drei freie Termine an den nächsten Werktagen. Schon vergebene Zeiten fallen weg. */
-export function freieTermine(alle: Anfrage[], heute: string): string[] {
-  const belegt = new Set(alle.flatMap((a) => [...a.angebot, a.termin ?? '']));
-  const frei: string[] = [];
-  for (let n = 2; frei.length < 3; n++) {
-    const tag = plusTage(heute, n);
-    if ([0, 6].includes(alsDatum(tag).getDay())) continue;
-    const zeit = ['09:20', '11:00', '15:40'].map((u) => `${tag} ${u}`).find((t) => !belegt.has(t));
-    if (zeit) frei.push(zeit);
-  }
-  return frei;
-}
+/** Drei freie Termine an drei verschiedenen Tagen. */
+export const freieTermine = (alle: Anfrage[], heute: string, zeiten: Zeiten = standardZeiten()): string[] =>
+  freieTage(alle, heute, zeiten, 3).map((t) => t.frei[0]!);
 
 export type Schritt =
   | { art: 'schreiben'; text: string; dateien: string[] }
   | { art: 'antworten'; text: string; dateien: string[]; angebot: string[]; video: boolean }
   | { art: 'buchen'; termin: string; video: boolean }
+  | { art: 'absagen'; grund: string; angebot: string[] }
   | { art: 'erledigen' }
   | { art: 'notieren'; text: string }
   | { art: 'warten' } | { art: 'verlassen' } | { art: 'hereinlassen' } | { art: 'auflegen' }
   | { art: 'festhalten'; text: string };
 
-const imGespraech = (a: Anfrage) => a.video === 'wartet' || a.video === 'laeuft' || a.video === 'beendet';
+/** Vom Warteraum bis das Ergebnis aufgeschrieben ist. */
+export const imGespraech = (a: Anfrage) => a.video === 'wartet' || a.video === 'laeuft' || a.video === 'beendet';
 
 export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: string): Anfrage {
   const n = structuredClone(a);
@@ -111,6 +107,10 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
     case 'buchen':
       nur('buerger', a.status !== 'erledigt' && !a.termin && a.angebot.includes(s.termin) && (!s.video || a.videoMoeglich));
       n.termin = s.termin; n.angebot = []; if (s.video) n.video = 'geplant'; break;
+    case 'absagen': // geht von beiden Seiten, danach stehen gleich neue Termine zur Wahl
+      pruefe(!!a.termin && a.status !== 'erledigt' && !imGespraech(a) && a.video !== 'fertig');
+      sende(`Termin am ${terminText(a.termin!)} abgesagt. ${s.grund}`.trim());
+      delete n.termin; delete n.video; n.angebot = s.angebot; break;
     case 'erledigen':
       nur('buerger', a.status === 'beantwortet' && !imGespraech(a));
       n.status = 'erledigt'; n.angebot = []; break;

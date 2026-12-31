@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seite, zuSehen, type Zustand } from '../beispiel/src/seiten.ts';
+import { seite, zuSehen } from '../beispiel/src/seiten.ts';
 import { anfrageSchritt, antwortBis, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Anfrage, type Schritt, BAUSTEINE, THEMEN } from '../beispiel/src/anfrage.ts';
+import { beispielSuchen } from '../beispiel/src/wegweiser.ts';
+import { standardZeiten } from '../beispiel/src/termine.ts';
 
 const H = '2027-01-08'; // ein Freitag
 
@@ -37,7 +39,7 @@ test('Termine liegen an Werktagen und werden nicht doppelt angeboten', () => {
 test('Textbausteine gehören zu einem Thema', () => { for (const t of Object.keys(BAUSTEINE)) assert.ok(THEMEN.includes(t)); });
 
 const spiele = (a: Anfrage, ...s: ['buerger' | 'kommune', Schritt][]) => s.reduce((x, [wer, tun]) => anfrageSchritt(x, wer, tun, H), a);
-const ansicht = (anfragen: Anfrage[], s: 'buerger' | 'kommune', wo: string) => seite({ anfragen, antraege: [], felder: {}, anlagen: [] } as Zustand, s, wo, []).text;
+const ansicht = (anfragen: Anfrage[], s: 'buerger' | 'kommune', wo: string) => seite({ anfragen, antraege: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten() }, s, wo, [], H).text;
 
 test('Interne Notizen und fremde Fragen erreichen Bürger in keiner Ansicht', () => {
   const alle = beispielAnfragen(H);
@@ -93,4 +95,14 @@ test('Videogespräch: freiwillig, nur über den Warteraum, Ergebnis für beide',
   assert.equal(fertig.nachrichten.at(-1)!.text, 'Alles geklärt.');
   assert.throws(() => spiele(fertig, ['kommune', { art: 'festhalten', text: 'noch mal' }]));
   assert.equal(spiele(fertig, ['buerger', { art: 'erledigen' }]).status, 'erledigt');
+});
+test('Abgesagter Videotermin: Warteraum zu, nicht mitten im Gespräch, Frist bleibt berechenbar', () => {
+  const absagen: Schritt = { art: 'absagen', grund: 'Krank.', angebot: ['2027-01-13 09:20'] };
+  const geplant = spiele(neueAnfrage('Umzug', 'x', [], [], H), ['kommune', { art: 'antworten', text: 'Ja.', dateien: [], angebot: ['2027-01-12 09:20'], video: true }],
+    ['buerger', { art: 'buchen', termin: '2027-01-12 09:20', video: true }]);
+  const weg = spiele(geplant, ['kommune', absagen]);
+  assert.equal(weg.video, undefined);
+  assert.throws(() => spiele(weg, ['buerger', { art: 'warten' }]));
+  assert.throws(() => spiele(geplant, ['buerger', { art: 'warten' }], ['kommune', absagen]));
+  assert.ok(antwortBis(spiele(geplant, ['buerger', { art: 'schreiben', text: 'Noch da?', dateien: [] }], ['kommune', absagen])));
 });

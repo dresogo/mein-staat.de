@@ -1,16 +1,22 @@
 // Alle Ansichten. Sie lesen nur den Zustand und geben HTML zurück.
 import { html, Html } from './html.ts';
 import {
-  ANLAGEN, NAMEN, REGEL, EIGENER_VEREIN, alsDatum, datum, euro, hoechstens, tagText, leseEuro, nachweisFrist, pruefpunkte, topf, zuViel, darf,
+  ANLAGEN, NAMEN, REGEL, EIGENER_VEREIN, alsDatum, datum, euro, hoechstens, leseEuro, nachweisFrist, pruefpunkte, topf, zuViel, darf,
   type Antrag, type Fehler, type Rolle, type Status,
 } from './zuschuss.ts';
-import { ANTWORT_WERKTAGE, BAUSTEINE, BUERO, DATEIEN, ICH, THEMEN, antwortBis, terminText, ungelesen, type Anfrage, type Seite } from './anfrage.ts';
+import { ANTWORT_WERKTAGE, BAUSTEINE, BUERO, DATEIEN, ICH, THEMEN, antwortBis, imGespraech, terminText, ungelesen, type Anfrage, type Seite } from './anfrage.ts';
+import { alleEintraege, ohneTreffer, type Eintrag, type Suche } from './wegweiser.ts';
+import type { Zeiten } from './termine.ts';
+import { alleTermine, anliegen, anliegenSeite, gebucht, pflege, pflegeSeite, suchfeld, terminWahl, termine } from './anliegen.ts';
 
 export interface Zustand {
   antraege: Antrag[];
   anfragen: Anfrage[];
   felder: Record<string, string>; // angefangene Eingaben, nach Feld-Id
   anlagen: string[]; // angehängte Beispieldateien als "neu:Name" oder "Aktenzeichen:Name"
+  geaendert: Eintrag[]; // von der Kommune geänderte oder neue Seiten im Wegweiser
+  suchen: Suche[];
+  zeiten: Zeiten;
 }
 export const DATEI: Record<Seite, string> = { buerger: 'beispiel-buerger.html', kommune: 'beispiel-kommune.html' };
 
@@ -39,15 +45,15 @@ function weg(a: Antrag): Html {
     html`<li class="${i < jetzt ? 'fertig' : i === jetzt ? 'jetzt' : ''}" ${i === jetzt ? new Html('aria-current="step"') : ''}><span>${w}</span><small>${i < jetzt ? 'erledigt' : i === jetzt ? 'jetzt' : 'folgt'}</small></li>`)}</ol>`;
 }
 
-const knopf = (text: string, was: string, art = 'primary') =>
+export const knopf = (text: string, was: string, art = 'primary') =>
   html`<button type="button" class="kern-btn kern-btn--${art}" data-tun="${was}"><span class="kern-label">${text}</span></button>`;
-const link = (text: string, ziel: string, art = 'primary') =>
+export const link = (text: string, ziel: string, art = 'primary') =>
   html`<a class="kern-btn kern-btn--${art}" href="#${ziel}"><span class="kern-label">${text}</span></a>`;
-const hinweis = (art: 'info' | 'success' | 'warning' | 'danger', titel: string, text: Html | string, id = '') =>
+export const hinweis = (art: 'info' | 'success' | 'warning' | 'danger', titel: string, text: Html | string, id = '') =>
   html`<div class="kern-alert kern-alert--${art}" ${id && new Html(`id="${id}" tabindex="-1"`)}><div class="kern-alert__header"><span class="kern-icon kern-icon--${art}" aria-hidden="true"></span><span class="kern-title">${titel}</span></div><div class="kern-alert__body">${text instanceof Html ? text : html`<p class="kern-body">${text}</p>`}</div></div>`;
 
 interface FeldArt { hilfe?: string; mehrzeilig?: boolean; typ?: string; modus?: string; wahl?: boolean }
-function feld(z: Zustand, fehler: Fehler[], id: string, name: string, o: FeldArt = {}): Html {
+export function feld(z: Zustand, fehler: Fehler[], id: string, name: string, o: FeldArt = {}): Html {
   const f = fehler.find((x) => x.feld === id);
   const wert = z.felder[id] ?? '';
   const beschrieben = [o.hilfe && `${id}-hilfe`, f && `${id}-fehler`].filter(Boolean).join(' ');
@@ -59,7 +65,7 @@ function feld(z: Zustand, fehler: Fehler[], id: string, name: string, o: FeldArt
     ${f && html`<p class="kern-error" id="${id}-fehler"><span class="kern-icon kern-icon--danger" aria-hidden="true"></span><span class="kern-body">${f.text}</span></p>`}
   </div>`;
 }
-const fehlerliste = (fehler: Fehler[]) => fehler.length > 0 && hinweis('danger', `Bitte ${fehler.length === 1 ? 'eine Angabe' : `${fehler.length} Angaben`} prüfen`,
+export const fehlerliste = (fehler: Fehler[]) => fehler.length > 0 && hinweis('danger', `Bitte ${fehler.length === 1 ? 'eine Angabe' : `${fehler.length} Angaben`} prüfen`,
   html`<ul class="kern-list kern-list--bullet">${fehler.map((f) => html`<li><a class="kern-link" href="#${f.feld}" data-zu="${f.feld}">${f.text}</a></li>`)}</ul>`, 'fehlerliste');
 
 const paar = (k: string, w: string | Html) => html`<div class="kern-description-list-item"><dt class="kern-description-list-item__key">${k}</dt><dd class="kern-description-list-item__value">${w}</dd></div>`;
@@ -77,7 +83,7 @@ const alsZeile = (s: Seite) => (v: Antrag | Anfrage): Zeile => ('thema' in v
   : { id: v.id, titel: v.zweck, klein: s === 'buerger' ? 'Zuschuss für Ihren Verein' : v.verein, mitte: marke(v.status), rechts: kurz(v.verlauf.at(-1)!.am) });
 const neueste = (v: (Antrag | Anfrage)[]) => { const am = (x: Antrag | Anfrage) => ('thema' in x ? x.nachrichten : x.verlauf).at(-1)!.am; return [...v].sort((a, b) => am(b).localeCompare(am(a))); };
 
-const kopf = (titel: string, text: string | Html, rechts?: Html) =>
+export const kopf = (titel: string, text: string | Html, rechts?: Html) =>
   html`<div class="titel"><div><h1 class="kern-heading-large" tabindex="-1">${titel}</h1><p class="kern-body">${text}</p></div>${rechts}</div>`;
 
 /* ---------- Bürger ---------- */
@@ -86,7 +92,7 @@ function buergerStart(z: Zustand): Html {
   const alle = meineVorgaenge(z);
   const tun = alle.flatMap((v): [string, string, string][] => {
     if ('thema' in v) {
-      if (v.angebot.length) return [[v.id, `${v.thema}: Termin wählen`, `Das Bürgerbüro hat geantwortet und bietet ${v.angebot.length} Termine an.`]];
+      if (v.angebot.length) return [[v.id, `${v.thema}: Termin wählen`, `Das Bürgerbüro bietet ${v.angebot.length} Termine an.`]];
       return ungelesen(v, 'buerger') ? [[v.id, `${v.thema}: Antwort lesen`, 'Das Bürgerbüro hat Ihnen geschrieben.']] : [];
     }
     if (v.status === 'rueckfrage') return [[v.id, `${v.zweck}: Frage beantworten`, 'Das Amt braucht noch eine Angabe.']];
@@ -101,30 +107,14 @@ function buergerStart(z: Zustand): Html {
       ${termine.length > 0 && html`<section><h2 class="kern-heading-medium">Ihre Termine</h2><ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.video ? 'Videogespräch' : BUERO}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul></section>`}
       ${gruppe('Meine Vorgänge', alle.map(alsZeile('buerger')), 'Sie haben noch keinen Vorgang.')}
     </div><aside class="feld-blau">
-      <h2 class="kern-heading-medium">Neues Anliegen</h2><p>Stellen Sie eine Frage oder bitten Sie um einen Termin. Die Antwort kommt hier an.</p>
-      ${link('Frage stellen', 'frage')}<p><a href="#anliegen">Alle Anliegen ansehen</a></p>
+      <h2 class="kern-heading-medium">Neues Anliegen</h2><p>Hier finden Sie, was Sie mitbringen, wer zuständig ist und was online geht.</p>${suchfeld(z)}
+      <p><a href="#anliegen">Alle Anliegen ansehen</a></p><p><a href="#frage">Frage ans Bürgerbüro stellen</a></p>
     </aside></div>`;
 }
 
-// Für diese Anliegen gibt es amtliche Dienste. Sie werden verlinkt, nicht nachgebaut.
-const WEGWEISER: [string, string, string, string][] = [
-  ['Umziehen und ummelden', 'In vielen Orten geht das online, sonst im Bürgerbüro.', 'wohnsitzanmeldung.gov.de', 'https://wohnsitzanmeldung.gov.de/'],
-  ['Ausweis oder Pass', 'Den Antrag stellen Sie persönlich. Hier steht, was Sie mitbringen.', 'personalausweisportal.de', 'https://www.personalausweisportal.de/'],
-  ['Führungszeugnis', 'Mit Online-Ausweis direkt beim Bundesamt für Justiz, sonst im Bürgerbüro.', 'fuehrungszeugnis.bund.de', 'https://www.fuehrungszeugnis.bund.de/'],
-  ['Auto an- oder abmelden', 'Zuständig ist die Zulassungsstelle, vieles geht online.', 'bmv.de/i-kfz', 'https://www.bmv.de/i-kfz'],
-];
-function anliegen(z: Zustand): Html {
-  const angefangen = z.felder['zweck'] || z.felder['kosten'];
-  return html`${kopf('Anliegen', 'Womit können wir helfen?')}
-    <section><h2 class="kern-heading-medium">Direkt bei Musterstadt</h2><ul class="auswahl">
-      <li><div><b>Frage oder Termin</b><p>Schreiben Sie dem Bürgerbüro. Es antwortet am Vorgang und bietet Termine an.</p></div>${link('Frage stellen', 'frage')}</li>
-      <li><div><b>Zuschuss für einen Verein</b><p>Bis ${euro(REGEL.hoechstbetrag).replace(',00', '')}, höchstens ${REGEL.anteil} % der Kosten. Antrag ${REGEL.vorlaufWochen} Wochen vor Beginn.</p></div>${link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', 'zuschuss', 'secondary')}</li></ul></section>
-    <section><h2 class="kern-heading-medium">Bei anderen Stellen</h2><p class="kern-body">Diese Links führen zu echten Seiten des Bundes.</p><ul class="auswahl">
-      ${WEGWEISER.map(([was, text, wo, adresse]) => html`<li><div><b>${was}</b><p>${text}</p></div><a class="kern-link" href="${adresse}" rel="noreferrer">${wo}</a></li>`)}</ul></section>`;
-}
 function frageNeu(z: Zustand, f: Fehler[]): Html {
   const falsch = f.some((x) => x.feld === 'thema');
-  return html`<p><a class="kern-link" href="#anliegen">Zurück zu den Anliegen</a></p>${kopf('Frage ans Bürgerbüro', 'Einen Termin bekommen Sie mit der Antwort angeboten, wenn einer nötig ist.')}${fehlerliste(f)}
+  return html`<p><a class="kern-link" href="#anliegen">Zurück zu den Anliegen</a></p>${kopf('Frage ans Bürgerbüro', 'Die Antwort kommt an diesem Vorgang an. Ist ein Termin nötig, bietet das Bürgerbüro gleich welche an.')}${fehlerliste(f)}
     <form id="frage" novalidate class="formular"><div class="kern-form-input${falsch && ' kern-form-input--error'}"><label class="kern-label" for="thema">Thema</label>
       ${falsch && html`<p class="kern-error" id="thema-fehler"><span class="kern-icon kern-icon--danger" aria-hidden="true"></span><span class="kern-body">Wählen Sie ein Thema aus.</span></p>`}
       <div class="kern-form-input__select-wrapper"><select class="kern-form-input__select" id="thema" name="thema" ${falsch && new Html('aria-invalid="true" aria-describedby="thema-fehler"')}><option value="">Bitte wählen</option>${THEMEN.map((t) => html`<option ${z.felder['thema'] === t && 'selected'}>${t}</option>`)}</select></div></div>
@@ -265,19 +255,21 @@ function videogespraech(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
   }
 }
 
-function anfrage(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
+function anfrage(z: Zustand, a: Anfrage, s: Seite, f: Fehler[], heute: string): Html {
   const box = (titel: string, inhalt: Html) => html`<section class="aufgabe"><h2 class="kern-heading-medium">${titel}</h2>${inhalt}</section>`;
   const wer = (von: Seite) => (von === 'kommune' ? BUERO : a.wer);
   const buerger = s === 'buerger';
   const bis = antwortBis(a);
-  const spaet = !!bis && bis < tagText(new Date());
+  const spaet = !!bis && bis < heute;
   const fehlerIn = (...felder: string[]) => fehlerliste(f.filter((x) => felder.includes(x.feld)));
-  const belegt = a.video === 'wartet' || a.video === 'laeuft' || a.video === 'beendet';
+  const belegt = imGespraech(a);
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>
     ${kopf(a.thema, html`${buerger ? 'Frage ans Bürgerbüro' : `Frage von ${a.wer}`}, Aktenzeichen ${a.id.toUpperCase()}`, frageMarke(a))}
     <div class="schmal">
       ${a.termin && hinweis('success', terminText(a.termin), a.video === 'fertig' ? 'Das Videogespräch ist beendet. Das Ergebnis steht unten bei den Nachrichten.' : a.video ? (buerger ? 'Videogespräch mit dem Bürgerbüro. Der Zugang steht nur hier im Vorgang.' : `Videogespräch mit ${a.wer}`) : buerger ? `${BUERO}. Der Termin steht auch in Ihrer Übersicht.` : `Termin von ${a.wer}`)}
       ${a.status !== 'erledigt' && videogespraech(z, a, s, f)}
+      ${a.termin && a.status !== 'erledigt' && !belegt && a.video !== 'fertig' && html`<details class="aufgabe" ${f.some((x) => x.feld === 'absage') && new Html('open')}><summary class="kern-title">Termin absagen oder verschieben</summary>${fehlerIn('absage')}
+        ${feld(z, f, 'absage', buerger ? 'Grund' : 'Grund für die Absage', { wahl: buerger, hilfe: buerger ? 'Danach können Sie gleich einen neuen Termin wählen.' : `${a.wer} liest den Grund und bekommt drei neue Termine angeboten.` })}<div class="knoepfe">${knopf('Termin absagen', 'absagen', 'secondary')}</div></details>`}
       <section><h2 class="kern-heading-medium">Nachrichten</h2><ol class="nachrichten">${a.nachrichten.map((n) => html`<li class="${n.von === s && 'eigene'}"><p>${n.text}</p>
         ${n.dateien.length > 0 && html`<ul class="dateien" aria-label="Anhänge">${n.dateien.map((d) => html`<li>${d}</li>`)}</ul>`}
         <small>${n.von === s && buerger ? 'Sie' : wer(n.von)}, ${kurz(n.am)}${n.von === s && (n.gelesen ? `, gelesen am ${kurz(n.gelesen)}` : ', noch nicht gelesen')}</small></li>`)}</ol></section>
@@ -301,16 +293,17 @@ function anfrage(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
 
 /* ---------- Kommune ---------- */
 function kommuneStart(z: Zustand): Html {
+  const leer = ohneTreffer(alleEintraege(z.geaendert), z.suchen).length;
   const zeilen: Zeile[] = [
     ...z.anfragen.filter((a) => a.video === 'wartet').map((a) => ({ id: a.id, titel: `${a.thema}: Ins Videogespräch hereinlassen`, klein: `${a.wer} ist im Warteraum`, mitte: BUERO, rechts: '' })),
     ...z.anfragen.filter((a) => a.video === 'beendet').map((a) => ({ id: a.id, titel: `${a.thema}: Ergebnis festhalten`, klein: `Videogespräch mit ${a.wer}`, mitte: BUERO, rechts: '' })),
     ...z.anfragen.filter((a) => a.status === 'offen' && a.video !== 'wartet' && a.video !== 'beendet').map((a) => ({ id: a.id, titel: `${a.thema}: Frage beantworten`, klein: `${a.wer}, Antwort bis ${kurz(antwortBis(a)!)}`, mitte: BUERO, rechts: '' })),
     ...z.antraege.filter((a) => AUFGABE[a.status]).map((a) => ({ id: a.id, titel: `${a.zweck}: ${AUFGABE[a.status]![1]}`, klein: `${a.verein}, seit ${kurz(a.verlauf.at(-1)!.am)}`, mitte: `${AUFGABE[a.status]![2]}, ${NAMEN[AUFGABE[a.status]![0]]}`, rechts: '' })),
+    ...(leer ? [{ id: 'anliegen', titel: `Wegweiser: ${leer === 1 ? 'ein Suchwort' : `${leer} Suchwörter`} ohne Treffer`, klein: 'Bürger haben danach gesucht und nichts gefunden', mitte: 'Redaktion', rechts: '' }] : []),
   ];
-  const termine = z.anfragen.filter((a) => a.termin && a.video !== 'fertig' && a.status !== 'erledigt').sort((a, b) => a.termin!.localeCompare(b.termin!));
   return html`${kopf('Heute in Musterstadt', `${zeilen.length === 1 ? 'Eine Aufgabe wartet' : `${zeilen.length} Aufgaben warten`} auf die Verwaltung.`)}
     <section><h2 class="kern-heading-medium">Zu erledigen</h2>${zeilen.length ? html`<ul class="zutun breit">${zeilen.map((x) => html`<li><div><a class="kern-link" href="#${x.id}">${x.titel}</a><small>${x.klein}</small></div><span>${x.mitte}</span></li>`)}</ul>` : html`<p class="kern-body">Gerade liegt nichts an.</p>`}</section>
-    <section><h2 class="kern-heading-medium">Gebuchte Termine</h2>${termine.length ? html`<ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.wer}${a.video && ', per Video'}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul>` : html`<p class="kern-body">Noch keine. Sobald jemand einen angebotenen Termin wählt, steht er hier.</p>`}</section>`;
+    <section><h2 class="kern-heading-medium">Gebuchte Termine</h2>${gebucht(alleTermine(z))}</section>`;
 }
 function kommuneVorgaenge(z: Zustand): Html {
   return html`${kopf('Vorgänge', 'Alle Fragen und Anträge an Musterstadt.')}
@@ -329,13 +322,25 @@ function haushalt(z: Zustand): Html {
     ${gruppe('Ausgezahlt', betraege(['ausgezahlt', 'nachweis', 'abgeschlossen']), 'Noch keine Auszahlung.', 'Stand', 'Zuschuss', true)}`;
 }
 
-export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[]): Html {
+export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[], heute: string): Html {
   const antrag = z.antraege.find((x) => x.id === wo);
   if (antrag && (s === 'kommune' || antrag.verein === EIGENER_VEREIN)) return vorgang(z, antrag, s, f);
   const frage = z.anfragen.find((x) => x.id === wo);
-  if (frage && zuSehen(frage, s)) return anfrage(z, frage, s, f);
-  if (s === 'kommune') return wo === 'vorgaenge' ? kommuneVorgaenge(z) : wo === 'haushalt' ? haushalt(z) : kommuneStart(z);
-  switch (wo) {
+  if (frage && zuSehen(frage, s)) return anfrage(z, frage, s, f, heute);
+  const [art, id] = [wo.split('-')[0], wo.slice(wo.indexOf('-') + 1)];
+  if (s === 'kommune') {
+    switch (art) {
+      case 'vorgaenge': return kommuneVorgaenge(z);
+      case 'termine': return termine(z, heute, f);
+      case 'anliegen': return pflege(z, heute);
+      case 'seite': return pflegeSeite(z, id, f);
+      case 'haushalt': return haushalt(z);
+      default: return kommuneStart(z);
+    }
+  }
+  switch (art) {
+    case 'a': return anliegenSeite(z, id);
+    case 'termin': return terminWahl(z, id, heute);
     case 'anliegen': return anliegen(z);
     case 'frage': return frageNeu(z, f);
     case 'zuschuss': return vereinNeu(z, f);
@@ -344,4 +349,4 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[]): Html {
   }
 }
 /** Welcher Menüpunkt zu einer Unterseite gehört. */
-export const bereich = (wo: string): string => (['frage', 'zuschuss'].includes(wo) ? 'anliegen' : /^(vf|fr)-/.test(wo) ? 'vorgaenge' : wo);
+export const bereich = (wo: string): string => (/^(frage|zuschuss|(a|termin|seite)-)/.test(wo) ? 'anliegen' : /^(vf|fr)-/.test(wo) ? 'vorgaenge' : wo);

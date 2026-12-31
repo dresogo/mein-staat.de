@@ -10,13 +10,13 @@ Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Antrag bea
 
 ## Worum es geht
 
-Wer als Verein einen Zuschuss der Gemeinde will, füllt mancherorts ein PDF aus und schickt es per Post, Fax oder E-Mail zurück. Fehlt eine Unterlage, beginnt der Schriftwechsel. Hier soll der ganze Vorgang an einem Ort liegen, und beide Seiten sehen, wer gerade dran ist.
+Die meisten kommen wegen weniger Dinge zum Amt: Auto, Ausweis, Führungszeugnis, Umzug. Oft ist schon unklar, wer zuständig ist und was man mitbringen muss. Hier sollen Auskunft, Fragen, Termine und Anträge an einem Ort liegen, und beide Seiten sehen, wer gerade dran ist.
 
-Den Anfang macht der Zuschuss für Vereine. Später sollen weitere Anträge, interne Abläufe der Ämter und Videogespräche dazukommen.
+Die häufigsten Anliegen kommen zuerst. Wo es einen amtlichen Onlinedienst gibt, wird er verlinkt und nicht nachgebaut. Danach folgen Mängelmeldungen, der Bewohnerparkausweis und weitere Anträge, interne Abläufe der Ämter und Videogespräche.
 
 ## Stand
 
-- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss. Es gibt keine echte Anmeldung, alle Daten und Förderregeln sind erfunden.
+- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für elf häufige Anliegen, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss. Es gibt keine echte Anmeldung. Personen, Vorgänge, Suchzahlen und Förderregeln sind erfunden, die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
 - **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
 
 ## Ausprobieren
@@ -59,7 +59,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 
 ## Aufbau
 
-- `beispiel/`: die beiden Beispielkonten. Die Regeln stehen in `beispiel/src/anfrage.ts` (Fragen und Termine) und `beispiel/src/zuschuss.ts` (Vereinszuschuss).
+- `beispiel/`: die beiden Beispielkonten. Die Regeln stehen in `beispiel/src/wegweiser.ts` (Anliegen, Suche, erlaubte Links), `beispiel/src/termine.ts` (freie Termine), `beispiel/src/anfrage.ts` (Fragen) und `beispiel/src/zuschuss.ts` (Vereinszuschuss).
 - `webseite/`: Startseite, Impressum, Datenschutz
 - `bewerbung.ts`, `kritik.ts`: Ablauf und Grenzen der Formulare für Bewerbung, Kritik und Vorschläge an den Staat
 - `server.ts`, `post.ts`: Webserver und E-Mail-Versand

@@ -4,6 +4,8 @@ import {
   type Aktion, type Angaben, type Antrag, type Fehler,
 } from './zuschuss.ts';
 import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Schritt, type Seite } from './anfrage.ts';
+import { alleEintraege, alsEntwurf, ausEntwurf, beispielSuchen, pruefeEntwurf, zaehle, type Entwurf, type Feld } from './wegweiser.ts';
+import { neuerTermin, standardZeiten } from './termine.ts';
 import { angehaengt, zuSehen, bereich, grenzeText, rolleFuer, seite, type Zustand } from './seiten.ts';
 
 const SPEICHER = 'mein-staat-beispiel-2';
@@ -11,7 +13,7 @@ const heute = () => tagText(new Date());
 const $ = (id: string) => document.getElementById(id);
 
 const ICH_BIN = $('konto')!.dataset['seite'] as Seite;
-const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), felder: {}, anlagen: [] });
+const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten() });
 let z: Zustand = anfang();
 let fehler: Fehler[] = [];
 
@@ -19,7 +21,7 @@ const gueltig = (d: unknown): d is Zustand => !!d && Array.isArray((d as Zustand
 function lade(): void {
   try {
     const s: unknown = JSON.parse(localStorage.getItem(SPEICHER) ?? 'null');
-    if (gueltig(s)) z = s;
+    if (gueltig(s)) z = { ...anfang(), ...s }; // ältere Stände kennen den Wegweiser noch nicht
   } catch { /* ohne Speicher beginnt das Beispiel von vorn */ }
 }
 const sichere = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(z)); } catch { /* siehe oben */ } };
@@ -29,7 +31,7 @@ function zeichne(ziel?: 'oben' | 'fehler'): void {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#kontomenue a')) {
     if (a.hash === `#${bereich(wo())}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  $('konto')!.innerHTML = seite(z, ICH_BIN, wo(), fehler).text;
+  $('konto')!.innerHTML = seite(z, ICH_BIN, wo(), fehler, heute()).text;
   // Stile im HTML verbietet der Server, deshalb hier.
   for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
   if (ziel === 'oben') { document.querySelector<HTMLElement>('#konto h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
@@ -67,7 +69,7 @@ function frageAbsenden(): void {
 
 const TEXTFELD: Record<string, string> = { schreiben: 'nachricht', auskunft: 'auskunft', notieren: 'notiz', festhalten: 'ergebnis' };
 const GETAN: Record<string, string> = {
-  schreiben: 'Nachricht gesendet', auskunft: 'Antwort gesendet', buchen: 'Termin gebucht', erledigen: 'Frage abgeschlossen', notieren: 'Notiz gespeichert',
+  schreiben: 'Nachricht gesendet', auskunft: 'Antwort gesendet', buchen: 'Termin gebucht', absagen: 'Termin abgesagt', erledigen: 'Frage abgeschlossen', notieren: 'Notiz gespeichert',
   warten: 'Sie sind im Warteraum', verlassen: 'Warteraum verlassen', hereinlassen: 'Gespräch begonnen', auflegen: 'Gespräch beendet', festhalten: 'Ergebnis gesendet',
 };
 function anfrageTun(was: string, termin = ''): void {
@@ -76,15 +78,18 @@ function anfrageTun(was: string, termin = ''): void {
   const feld = TEXTFELD[was];
   const text = feld ? wert(feld) : '';
   if (feld && !text) return zeigeFehler([{ feld, text: was === 'notieren' ? 'Schreiben Sie eine Notiz.' : 'Schreiben Sie eine Nachricht.' }]);
+  if (was === 'absagen' && ICH_BIN === 'kommune' && !wert('absage')) return zeigeFehler([{ feld: 'absage', text: 'Schreiben Sie, warum der Termin ausfällt.' }]);
   const dateien = angehaengt(z, a.id);
-  const s: Schritt = was === 'auskunft' ? { art: 'antworten', text, dateien, angebot: wert('mit-termin') === 'nein' ? [] : freieTermine(z.anfragen, heute()), video: wert('mit-video') === 'ja' }
+  const drei = () => freieTermine(z.anfragen, heute(), z.zeiten);
+  const s: Schritt = was === 'auskunft' ? { art: 'antworten', text, dateien, angebot: wert('mit-termin') === 'nein' ? [] : drei(), video: wert('mit-video') === 'ja' }
     : was === 'schreiben' ? { art: 'schreiben', text, dateien }
     : was === 'buchen' ? { art: 'buchen', termin, video: a.videoMoeglich && wert('ort') === 'video' }
+    : was === 'absagen' ? { art: 'absagen', grund: wert('absage'), angebot: drei() }
     : { art: was, text } as Schritt;
   z.anfragen[i] = anfrageSchritt(a, ICH_BIN, s, heute());
   if (feld) leere(feld);
   if (was === 'auskunft') leere('mit-termin', 'mit-video', 'fuer');
-  if (was === 'buchen') leere('ort');
+  if (was === 'buchen' || was === 'absagen') leere('ort', 'absage');
   if (was === 'auskunft' || was === 'schreiben') ohneAnlagen(a.id);
   fehler = []; sichere(); zeichne('oben'); melde(GETAN[was]!);
 }
@@ -129,9 +134,65 @@ function tue(art: Aktion['art']): void {
   fehler = []; sichere(); zeichne('oben'); melde(z.antraege[i]!.verlauf.at(-1)!.was);
 }
 
+/* ---------- Wegweiser ---------- */
+const FELDER: Feld[] = ['was', 'kurz', 'unterlagen', 'gut', 'stelle', 'adresse', 'worte'];
+const seitenId = (): string => wo().slice('seite-'.length);
+const eintrag = (id: string) => alleEintraege(z.geaendert).find((e) => e.id === id);
+
+function sucheTun(): void {
+  z.felder['gesucht'] = wert('suchwort').slice(0, 80);
+  z.suchen = zaehle(z.suchen, z.felder['gesucht']); sichere();
+  if (wo() !== 'anliegen') return gehe('anliegen');
+  zeichne(); $('treffer')?.focus();
+}
+function terminBuchen(w: string): void {
+  const [id = '', termin = ''] = w.split('|');
+  const e = eintrag(id);
+  if (!e?.thema) return;
+  try {
+    const n = neuerTermin(e.thema, e.was, termin, z.anfragen, heute(), z.zeiten);
+    z.anfragen.push(n); sichere(); gehe(n.id); melde('Termin gebucht');
+  } catch { zeichne('oben'); melde('Dieser Termin ist nicht mehr frei. Bitte wählen Sie einen anderen.'); }
+}
+const ersetze = (e: Zustand['geaendert'][number]) => { z.geaendert = [...z.geaendert.filter((x) => x.id !== e.id), e]; };
+function seiteSpeichern(): void {
+  const e = Object.fromEntries(FELDER.map((n) => [n, wert(`w-${n}`)])) as unknown as Entwurf;
+  const f = pruefeEntwurf(e);
+  if (f.length) return zeigeFehler(f.map((x) => ({ feld: `w-${x.feld}`, text: x.text })));
+  const n = ausEntwurf(e, eintrag(seitenId()), alleEintraege(z.geaendert), heute());
+  ersetze(n); leere('fuer', ...FELDER.map((x) => `w-${x}`)); fehler = []; sichere(); gehe('anliegen'); melde(`„${n.was}“ ist veröffentlicht`);
+}
+function zuordnen(form: HTMLFormElement): void {
+  const wort = form.dataset['wort']!;
+  const wahl = form.querySelector('select')!;
+  if (!wahl.value) { wahl.focus(); melde('Bitte wählen Sie erst eine Seite aus.'); return; }
+  const ziel = eintrag(wahl.value);
+  if (!ziel) {
+    leere(...FELDER.map((x) => `w-${x}`));
+    Object.assign(z.felder, { fuer: 'seite-neu', 'w-was': wort.charAt(0).toUpperCase() + wort.slice(1), 'w-stelle': 'Bürgerbüro Musterstadt', 'w-worte': wort });
+    sichere(); return gehe('seite-neu');
+  }
+  ersetze({ ...ziel, worte: [...ziel.worte, wort] }); sichere(); zeichne('oben'); melde(`Wer „${wort}“ sucht, findet jetzt „${ziel.was}“`);
+}
+function zeitenSpeichern(form: HTMLFormElement): void {
+  const d = new FormData(form);
+  const zeiten = { tage: d.getAll('tag').map(Number), uhr: d.getAll('uhr').map(String) };
+  if (!zeiten.tage.length || !zeiten.uhr.length) return zeigeFehler([{ feld: 'tag-1', text: 'Wählen Sie mindestens einen Tag und eine Uhrzeit aus.' }]);
+  z.zeiten = zeiten; fehler = []; sichere(); zeichne('oben'); melde('Zeiten gespeichert');
+}
+
 /** Füllt Vorschläge vor, damit niemand Text erfinden muss. */
 function vorbelegen(): void {
-  if (ICH_BIN !== 'kommune') return;
+  if (ICH_BIN !== 'kommune') {
+    const thema = wo().startsWith('frage-') && eintrag(wo().slice('frage-'.length))?.thema;
+    if (thema) z.felder['thema'] = thema;
+    return;
+  }
+  if (wo().startsWith('seite-') && z.felder['fuer'] !== wo()) {
+    const e = eintrag(seitenId());
+    leere(...FELDER.map((x) => `w-${x}`)); z.felder['fuer'] = wo();
+    if (e) { const w = alsEntwurf(e); for (const n of FELDER) z.felder[`w-${n}`] = w[n]; } else z.felder['w-stelle'] = 'Bürgerbüro Musterstadt';
+  }
   const q = z.anfragen.find((x) => x.id === wo() && x.status === 'offen');
   if (q && z.felder['fuer'] !== q.id) {
     leere('mit-termin', 'mit-video'); z.felder['fuer'] = q.id;
@@ -163,6 +224,8 @@ document.addEventListener('click', (e) => {
   const was = t.dataset['tun']!;
   if (was === 'neustart') { z = anfang(); fehler = []; sichere(); gehe('start'); melde('Das Beispiel beginnt von vorn'); return; }
   if (was in GETAN) return anfrageTun(was, t.dataset['wert']);
+  if (was === 'termin') return terminBuchen(t.dataset['wert']!);
+  if (was === 'suchezu') { leere('suchwort', 'gesucht'); sichere(); zeichne('oben'); return; }
   if (was === 'kopieren') return kopiere();
   if (was === 'anlage') {
     const w = t.dataset['wert']!;
@@ -177,9 +240,21 @@ document.addEventListener('click', (e) => {
   }
   tue(was as Aktion['art']);
 });
-document.addEventListener('submit', (e) => { e.preventDefault(); if ((e.target as Element).id === 'frage') frageAbsenden(); else absenden(); });
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.target as HTMLFormElement;
+  if (form.classList.contains('zuordnen')) return zuordnen(form);
+  switch (form.id) {
+    case 'frage': return frageAbsenden();
+    case 'suche': return sucheTun();
+    case 'seite': return seiteSpeichern();
+    case 'zeiten': return zeitenSpeichern(form);
+    default: absenden();
+  }
+});
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.closest('#zeiten, .zuordnen')) return; // werden erst beim Absenden gelesen
   z.felder[t.name] = t.type === 'checkbox' ? (t.checked ? 'ja' : 'nein') : t.value; sichere();
   if (t.name === 'kosten') { const g = $('grenze'); if (g) g.textContent = grenzeText(z); }
   if (t.name === 'art') $('nur-ja')!.hidden = t.value === 'ablehnen';
