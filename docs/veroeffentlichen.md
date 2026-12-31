@@ -5,7 +5,7 @@ Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschic
 **Noch nicht bei Hetzner ausprobiert.** Die Schritte folgen der Anleitung von Hetzner.
 
 1. **Adresse anlegen:** `mein-staat-de.dresogo.de` in der konsoleH als eigene [Domain](https://docs.hetzner.com/de/managed/domain-and-dns/order-domain) anlegen, nicht als Subdomain. Für Subdomains lässt sich Node.js [laut Hetzner](https://docs.hetzner.com/de/managed/domain-and-dns/subdomain/) nicht einschalten.
-2. **Postfach anlegen:** Eine E-Mail-Adresse nur für Bewerbungen. Das Passwort gehört weder ins Repository noch in einen Chat.
+2. **Postfach anlegen:** `mein-staat-de@dresogo.de` als Postfach anlegen. Bei einer anderen Adresse `bewerbung.postfach` in `seite.config.ts` ändern. Von dort gehen die Codes raus, dort kommen Bewerbungen an. Das Passwort gehört weder ins Repository noch in einen Chat.
 3. **HTTPS einschalten:** Unter `SSL/HTTPS` ein kostenloses Zertifikat installieren. ([Anleitung](https://docs.hetzner.com/de/managed/ssl/ssl-guide/))
 4. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
 5. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
@@ -15,13 +15,12 @@ Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschic
 
 | Variable | Inhalt |
 | --- | --- |
-| `MAIL_ADRESSE` | Adresse des Postfachs. Von dort gehen die Codes raus, dort kommen Bewerbungen an. |
 | `MAIL_PASSWORT` | Passwort des Postfachs |
 | `MAIL_SERVER`, `MAIL_PORT` | nur nötig, wenn es nicht `mail.your-server.de` und `587` sind |
 
 9. **Ausprobieren:** Einmal selbst bewerben und prüfen, ob Code und Bewerbung ankommen.
 
-Fehlen Adresse oder Passwort, läuft die Seite trotzdem. Das Formular zeigt dann, dass es gerade nicht erreichbar ist.
+Fehlt das Passwort, läuft die Seite trotzdem. Das Formular zeigt dann, dass es gerade nicht erreichbar ist.
 
 ## Schutz des Formulars
 

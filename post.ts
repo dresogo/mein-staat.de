@@ -1,10 +1,9 @@
-// Verschickt E-Mails über das eigene Postfach. Adresse und Passwort stehen nur
-// in den Umgebungsvariablen des Servers, nie im Code.
+// Verschickt E-Mails über das eigene Postfach. Das Passwort steht nur in den
+// Umgebungsvariablen des Servers, nie im Code.
 import { createTransport } from 'nodemailer';
 import type { Post } from './bewerbung.ts';
 
-export function postfach(name: string, umgebung: NodeJS.ProcessEnv = process.env): { adresse: string; post: Post } | undefined {
-  const adresse = umgebung['MAIL_ADRESSE']?.trim();
+export function postfach(name: string, adresse: string, umgebung: NodeJS.ProcessEnv = process.env): { adresse: string; post: Post } | undefined {
   const passwort = umgebung['MAIL_PASSWORT'];
   if (!adresse || !passwort) return undefined;
   const versand = createTransport({

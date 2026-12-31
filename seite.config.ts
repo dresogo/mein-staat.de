@@ -9,7 +9,7 @@ export type Seite = {
   stand: string;
   betreiber: { name: string; strasse: string; ort: string; email: string };
   hoster: { name: string; anschrift: string; standort: string; protokolleGeloeschtNach: string };
-  bewerbung: { geloeschtNach: string };
+  bewerbung: { postfach: string; geloeschtNach: string };
 };
 
 export const seite: Seite = {
@@ -29,7 +29,8 @@ export const seite: Seite = {
     standort: '', // Webhosting läuft laut Hetzner in Nürnberg, bei eigenen Servern in der Hetzner Console nachsehen
     protokolleGeloeschtNach: '', // zum Beispiel „7 Tagen“, muss zur Einstellung bei Hetzner passen
   },
-  bewerbung: { // Das Postfach steht nicht hier, sondern in den Umgebungsvariablen des Servers
+  bewerbung: {
+    postfach: 'mein-staat-de@dresogo.de', // vorläufig. Verschickt die Codes und bekommt die Bewerbungen. Das Passwort steht nur auf dem Server.
     geloeschtNach: '3 Monaten', // Frist nach einer Absage
   },
 };

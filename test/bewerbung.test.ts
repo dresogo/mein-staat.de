@@ -121,8 +121,8 @@ test('ohne Postfach ist das Formular aus, der Rest der Seite läuft', async (t) 
   const { url, sende } = await aufbauen(t, true);
   assert.equal((await sende({ adresse: 'kim@beispiel.test' })).status, 503);
   assert.equal(await (await fetch(url)).text(), 'Start');
-  assert.equal(postfach('x', {}), undefined);
-  assert.equal(postfach('x', { MAIL_ADRESSE: 'a@b.test' }), undefined);
+  assert.equal(postfach('x', 'a@b.test', {}), undefined);
+  assert.equal(postfach('x', '', { MAIL_PASSWORT: 'x' }), undefined);
 });
 
 test('der Server gibt nur Dateien aus dist/ heraus und übersteht kaputte Adressen', async (t) => {

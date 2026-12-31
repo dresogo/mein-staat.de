@@ -6,12 +6,12 @@ import { dirname, join } from 'node:path';
 import { bauen, fehlendeAngaben } from '../bauen.ts';
 import { seite, type Seite } from '../seite.config.ts';
 
-const leer: Seite = { ...seite, betreiber: { name: '', strasse: '', ort: '', email: '' }, hoster: { name: '', anschrift: '', standort: '', protokolleGeloeschtNach: '' }, bewerbung: { geloeschtNach: '' } };
+const leer: Seite = { ...seite, betreiber: { name: '', strasse: '', ort: '', email: '' }, hoster: { name: '', anschrift: '', standort: '', protokolleGeloeschtNach: '' }, bewerbung: { postfach: '', geloeschtNach: '' } };
 const voll: Seite = {
   ...seite, adresse: 'https://beispiel.test',
   betreiber: { name: 'Kim <Beispiel>', strasse: 'Weg 1', ort: '12345 Musterstadt', email: 'kim@beispiel.test' },
   hoster: { name: 'Muster-Hoster', anschrift: 'Allee 2, 12345 Musterstadt', standort: 'Musterstadt', protokolleGeloeschtNach: '7 Tagen' },
-  bewerbung: { geloeschtNach: '3 Monaten' },
+  bewerbung: { postfach: 'mitmachen@beispiel.test', geloeschtNach: '3 Monaten' },
 };
 const baue = (s: Seite): string => { const z = join(mkdtempSync(join(tmpdir(), 'seite-')), 'dist'); bauen(z, s); return z; };
 const seiten = (z: string): string[] => readdirSync(z).filter((d) => d.endsWith('.html')).concat('demo/index.html');
@@ -38,7 +38,7 @@ test('keine Seite lädt etwas von fremden Servern', () => {
 
 test('fehlende Angaben sind sichtbar und halten Suchmaschinen fern', () => {
   const z = baue(leer);
-  assert.equal(fehlendeAngaben(leer).length, 9);
+  assert.equal(fehlendeAngaben(leer).length, 10);
   for (const d of ['index.html', 'impressum.html', 'datenschutz.html']) assert.match(readFileSync(join(z, d), 'utf8'), /noindex/);
   assert.match(readFileSync(join(z, 'impressum.html'), 'utf8'), /Name fehlt noch/);
 });
