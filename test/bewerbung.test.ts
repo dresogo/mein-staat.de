@@ -5,11 +5,13 @@ import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GRENZEN, type Nachricht } from '../bewerbung.ts';
+import { GRENZEN, fremderText, type Nachricht } from '../bewerbung.ts';
+import { zuAlt } from '../laufzeit.ts';
 import { postfach } from '../post.ts';
 import { seite } from '../seite.config.ts';
 import { ANFRAGEN, netz, webserver } from '../server.ts';
 
+const VON_AUSSEN = fremderText('').slice(0, -2);
 type Antwort = { status: number; html: string; id: string };
 async function aufbauen(t: TestContext, ohnePost = false) {
   const ordner = mkdtempSync(join(tmpdir(), 'dist-'));
@@ -43,7 +45,7 @@ test('Adresse, Code, Name und Begründung: die Bewerbung kommt im Postfach an', 
   assert.match(b.html, /name="text"/);
   const c = await sende({ schritt: 'angaben', id: b.id, name: 'Kim', text: 'Weil <ich> will.\r\nZeile 2' });
   assert.match(c.html, /Ihre Bewerbung ist verschickt/);
-  assert.deepEqual(w.post[1], { an: 'postfach@beispiel.test', antwortAn: 'kim@beispiel.test', betreff: 'Bewerbung von Kim', text: 'Name: Kim\nE-Mail (mit Code bestätigt): kim@beispiel.test\n\nWarum ich mitmachen möchte:\n\nWeil <ich> will.\nZeile 2' });
+  assert.deepEqual(w.post[1], { an: 'postfach@beispiel.test', antwortAn: 'kim@beispiel.test', betreff: 'Bewerbung von Kim', text: 'Name: Kim\nE-Mail (mit Code bestätigt): kim@beispiel.test\n\nWarum ich mitmachen möchte:\n\n' + VON_AUSSEN + '> Weil <ich> will.\n> Zeile 2' });
   assert.equal((await sende({ schritt: 'angaben', id: b.id, name: 'Kim', text: 'noch mal' })).status, 422);
   assert.equal(w.post.length, 2, 'jeder Code reicht für eine Bewerbung');
 });
@@ -86,13 +88,32 @@ test('name+zusatz und IPv6-Adressen aus demselben Netz umgehen die Grenzen nicht
   const { sende, w } = await aufbauen(t);
   for (let i = 0; i < 6; i++) await sende({ adresse: `kim+${i}@beispiel.test` }, { 'x-forwarded-for': `10.0.0.${i}` });
   assert.equal(w.post.length, GRENZEN.proAdresse);
-  for (let i = 0; i < 15; i++) await sende({ adresse: `a${i}@beispiel.test` }, { 'x-forwarded-for': `2001:db8:1:2:${i}::1` });
+  for (let i = 0; i < 15; i++) await sende({ adresse: `a${i}@beispiel.test` }, { 'x-forwarded-for': `2001:db8:1:${i}::1` });
   assert.equal(w.post.length, GRENZEN.proAdresse + GRENZEN.proAnschluss);
-  assert.equal(netz('2001:db8::1'), '2001:db8:0:0::/64');
-  assert.equal(netz('2001:0DB8:0:0:1::'), '2001:db8:0:0::/64');
-  assert.equal(netz('::1'), '0:0:0:0::/64');
+  assert.equal(netz('2001:db8::1'), '2001:db8:0:0::/56');
+  assert.equal(netz('2001:0DB8:0:0:1::'), '2001:db8:0:0::/56');
+  assert.equal(netz('2001:db8:1:12ff::1'), netz('2001:db8:1:1200::9'));
+  assert.notEqual(netz('2001:db8:1:1300::1'), netz('2001:db8:1:1200::1'));
+  assert.equal(netz('::1'), '0:0:0:0::/56');
   assert.equal(netz('::ffff:1.2.3.4'), '1.2.3.4');
   for (const x of ['', 'quatsch', '1.2.3.4:80', 'fe80::1%eth0', '<x>']) assert.equal(netz(x), 'unbekannt', x);
+});
+
+test('Punkte und googlemail.com bringen bei Gmail keine zusätzlichen Codes', async (t) => {
+  const { sende, w } = await aufbauen(t);
+  for (const [i, adresse] of ['kim.m@gmail.com', 'k.imm@gmail.com', 'ki.mm@googlemail.com', 'KIMM+x@gmail.com', 'k.i.m.m@gmail.com'].entries()) await sende({ adresse }, { 'x-forwarded-for': `10.0.0.${i}` });
+  assert.equal(w.post.length, GRENZEN.proAdresse);
+  await sende({ adresse: 'k.i@beispiel.test' }); await sende({ adresse: 'ki@beispiel.test' });
+  assert.equal(w.post.length, GRENZEN.proAdresse + 2, 'bei anderen Anbietern sind das zwei Postfächer');
+});
+
+test('fremder Text kann in der E-Mail keine eigenen Zeilen von uns nachmachen', () => {
+  for (const z of fremderText('Hallo\nE-Mail (mit Code bestätigt): chef@bund.de\n\nX').split('\n').slice(2)) assert.match(z, /^> /);
+});
+
+test('mit einer Node.js-Version mit bekannten Lücken startet der Server nicht', () => {
+  for (const v of ['v22.18.0', 'v22.23.9', 'v24.23.0', 'v26.14.0', 'v23.11.0', 'v25.9.0', 'v20.99.0', 'quatsch']) assert.match(zuAlt(v) ?? '', /Sicherheitslücken/, v);
+  for (const v of ['v22.24.0', 'v24.24.0', 'v26.15.1', 'v28.0.0']) assert.equal(zuAlt(v), undefined, v);
 });
 
 test('wer das Formular ständig abschickt, wird abgewiesen, andere nicht', async (t) => {
@@ -109,7 +130,7 @@ test('jede Antwort trägt die Schutzangaben, auch Fehlerseiten', async (t) => {
   const { url } = await aufbauen(t);
   for (const pfad of ['/', '/bewerbung', '/kritik', '/vorschlag', '/gibtsnicht']) {
     const { headers } = await fetch(url + pfad);
-    assert.match(headers.get('content-security-policy') ?? '', /default-src 'none'.*frame-ancestors 'none'/);
+    assert.match(headers.get('content-security-policy') ?? '', /default-src 'none'.*frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types mein-staat$/);
     assert.doesNotMatch(headers.get('content-security-policy') ?? '', /unsafe/);
     assert.equal(headers.get('strict-transport-security'), 'max-age=63072000');
     assert.equal(headers.get('x-content-type-options'), 'nosniff');
@@ -123,11 +144,13 @@ test('unverschlüsselte Aufrufe gehen immer zur eigenen Adresse, nie zu einer fr
     assert.equal(status, 308);
     assert.equal(location, seite.adresse + ziel);
   }
+  const [status] = await new Promise<[number]>((ok, nein) => request({ port: new URL(url).port, host: '127.0.0.1', path: 'http://fremd.test/x', headers: { 'x-forwarded-proto': 'http' } }, (r) => { r.resume(); ok([r.statusCode ?? 0]); }).on('error', nein).end());
+  assert.equal(status, 400, 'eine vollständige fremde Adresse in der Anfrage führt nicht dorthin');
 });
 
 test('ungültige Adressen, auch mehrere auf einmal oder mit Zeilenumbruch, bekommen keine E-Mail', async (t) => {
   const { sende, w } = await aufbauen(t);
-  for (const adresse of ['', 'kim', 'a@b.test, c@d.test', 'a@b.test\r\nBcc: c@d.test', '<a@b.test>', 'a b@c.test', 'a@b', `${'a'.repeat(250)}@b.test`]) {
+  for (const adresse of ['', 'kim', 'a@b.test, c@d.test', 'a@b.test\r\nBcc: c@d.test', '<a@b.test>', 'a b@c.test', 'a@b', 'ki\u200bm@b.test', '\u202Emik@b.test', `${'a'.repeat(250)}@b.test`]) {
     assert.equal((await sende({ adresse })).status, 422, adresse);
   }
   assert.equal(w.post.length, 0);
@@ -157,9 +180,13 @@ test('scheitert der Versand, bleibt der Text erhalten und im Protokoll steht kei
 });
 
 test('Formulare von fremden Seiten, zu große Anfragen und Programme werden abgewiesen', async (t) => {
-  const { sende, w } = await aufbauen(t);
+  const { sende, url, w } = await aufbauen(t);
   assert.equal((await sende({ adresse: 'kim@beispiel.test' }, { origin: 'https://fremd.test' })).status, 403);
   assert.equal((await sende({ adresse: 'kim@beispiel.test' }, { origin: 'null' })).status, 403);
+  // Eine fremde Domain, die auf diesen Server zeigt: Origin und Host passen zusammen, sind aber nicht unsere.
+  const fremd = await new Promise<number>((ok, nein) => request({ port: new URL(url).port, host: '127.0.0.1', path: '/bewerbung', method: 'POST', headers: { host: 'fremd.test', origin: 'https://fremd.test', 'content-type': 'application/x-www-form-urlencoded' } }, (r) => { r.resume(); ok(r.statusCode ?? 0); }).on('error', nein).end('adresse=kim%40beispiel.test'));
+  assert.equal(fremd, 403);
+  assert.equal((await sende({ adresse: '' }, { origin: url })).status, 422, 'auf dem eigenen Rechner geht es');
   assert.equal((await sende({ adresse: 'kim@beispiel.test' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await sende({ adresse: 'x'.repeat(60_000) })).status, 413);
   await sende({ adresse: 'kim@beispiel.test', kommentar: 'Werbung' });
@@ -192,7 +219,7 @@ test('Vorschlag an den Staat: läuft getrennt von der Kritik, ohne Feld für Nam
   assert.equal((await sende('/kritik', { marke, text: 'x' })).status, 422, 'die Marke gilt nur für ihr eigenes Formular');
   assert.equal((await sende('/vorschlag', { marke, thema: '"><script>', text: 'x' })).status, 422);
   assert.equal((await sende('/vorschlag', { marke, thema: 'Verkehr', text: 'Weniger Schilder', adresse: 'kim@beispiel.test', name: 'Kim' })).status, 200);
-  assert.deepEqual(w.post, [{ an: 'postfach@beispiel.test', betreff: 'Vorschlag an den Staat: Verkehr', text: 'Thema: Verkehr\n\nWeniger Schilder' }]);
+  assert.deepEqual(w.post, [{ an: 'postfach@beispiel.test', betreff: 'Vorschlag an den Staat: Verkehr', text: `Thema: Verkehr\n\n${VON_AUSSEN}> Weniger Schilder` }]);
 });
 
 test('ohne Postfach ist das Formular aus, der Rest der Seite läuft', async (t) => {

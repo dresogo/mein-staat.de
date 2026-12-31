@@ -6,6 +6,7 @@ import {
 import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Schritt, type Seite } from './anfrage.ts';
 import { alleEintraege, alsEntwurf, ausEntwurf, beispielSuchen, pruefeEntwurf, zaehle, type Entwurf, type Feld } from './wegweiser.ts';
 import { neuerTermin, standardZeiten } from './termine.ts';
+import { setze } from './html.ts';
 import { angehaengt, zuSehen, bereich, grenzeText, rolleFuer, seite, type Zustand } from './seiten.ts';
 
 const SPEICHER = 'mein-staat-beispiel-2';
@@ -31,7 +32,7 @@ function zeichne(ziel?: 'oben' | 'fehler'): void {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#kontomenue a')) {
     if (a.hash === `#${bereich(wo())}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  $('konto')!.innerHTML = seite(z, ICH_BIN, wo(), fehler, heute()).text;
+  setze($('konto')!, seite(z, ICH_BIN, wo(), fehler, heute()));
   // Stile im HTML verbietet der Server, deshalb hier.
   for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
   if (ziel === 'oben') { document.querySelector<HTMLElement>('#konto h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
@@ -210,7 +211,7 @@ function vorbelegen(): void {
 }
 
 function kopiere(): void {
-  const zelle = (t: string) => `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  const zelle = (t: string) => `"${(/^\s*[=+\-@＝＋－＠]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
   const text = [['Aktenzeichen', 'Verein', 'Vorhaben', 'Stand', 'Beantragt', 'Bewilligt'], ...z.antraege.map((a) => [a.id.toUpperCase(), a.verein, a.zweck, a.status, euro(a.betrag), euro(a.vorschlag?.betrag ?? 0)])]
     .map((r) => r.map(zelle).join(';')).join('\n');
   navigator.clipboard.writeText(text).then(() => melde('Liste kopiert, in eine Tabelle einfügen'), () => melde('Kopieren ist in diesem Browser nicht erlaubt'));

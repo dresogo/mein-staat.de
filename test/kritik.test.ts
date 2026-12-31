@@ -14,7 +14,7 @@ function aufbauen() {
 test('Nachricht ohne Angaben kommt an, eine Adresse steht als unbestätigt darin und bekommt nie Post', async () => {
   const { w, marke, sende } = aufbauen();
   assert.equal((await sende({ marke: marke(), text: 'Zu\u202E kompliziert\r\nZeile 2' })).schritt, 'fertig');
-  assert.match(w.post[0]!.text, /^Zu kompliziert\nZeile 2\n.*keine angegeben$/s);
+  assert.match(w.post[0]!.text, /^E-Mail für eine Antwort: keine angegeben\n.*\n> Zu kompliziert\n> Zeile 2$/s);
   await sende({ marke: marke(), text: 'Bitte antworten', adresse: 'kim@beispiel.test' });
   assert.match(w.post[1]!.text, /kim@beispiel\.test\nAchtung, nicht bestätigt/);
   for (const n of w.post) { assert.equal(n.an, 'postfach@beispiel.test'); assert.equal(n.antwortAn, undefined); }

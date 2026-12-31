@@ -1,7 +1,11 @@
 # Meldet Sicherheitslücken und Updates der eingebundenen Pakete als Pull Request.
+# Neue Versionen erst nach einer Woche: Manipulierte Pakete fallen meist in den ersten Tagen auf.
+# Für Sicherheitsupdates gilt die Wartezeit nicht.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
+    cooldown:
+      default-days: 7
