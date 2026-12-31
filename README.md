@@ -74,8 +74,8 @@ Wie die Seite auf den Server kommt, steht in der [Anleitung für Hetzner](docs/v
 
 ## Gestaltung
 
-Die Seite nutzt [KERN](https://www.designsystem.gov.de/), den offenen Standard für die deutsche Verwaltung. Die [Kopfzeile](https://www.designsystem.gov.de/komponenten/kopfzeile) mit Flagge und „Offizielle Website“ ist Bund, Ländern und Kommunen vorbehalten und steht nicht unter einer offenen Lizenz. Sie darf hier nicht eingebaut werden, ein Test achtet darauf.
+Die Seite nutzt [KERN](https://www.designsystem.gov.de/), den offenen Standard für die deutsche Verwaltung. Die [Kopfzeile](https://www.designsystem.gov.de/komponenten/kopfzeile) mit Flagge und „Offizielle Website“ ist Bund, Ländern und Kommunen vorbehalten und steht nicht unter einer offenen Lizenz. Sie und alle anderen Teile der [Digitalen Dachmarke](https://dachmarke.gov.de/) dürfen hier nicht eingebaut werden. Ein Test achtet auf die Kopfzeile.
 
 ## Lizenz
 
-Der eigene Code steht unter [AGPL-3.0](LICENSE). Wer ihn verändert und als Dienst anbietet, muss seine Änderungen offenlegen. KERN steht unter der EUPL-1.2, die Schrift Fira Sans unter der SIL Open Font License 1.1.
+Der eigene Code steht unter [AGPL-3.0](LICENSE). Wer ihn verändert und als Dienst anbietet, muss seine Änderungen offenlegen. [KERN](https://www.npmjs.com/package/@kern-ux/native) wird unverändert eingebunden und steht unter der [EUPL-1.2](webseite/kern/KERN-LICENSE.md), die Schrift Fira Sans unter der [SIL Open Font License 1.1](webseite/kern/FiraSans-LICENSE.txt).

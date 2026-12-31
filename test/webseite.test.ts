@@ -68,7 +68,7 @@ test('nichts gibt sich als Behörde aus: Hinweis auf jeder Seite, keine staatlic
   const z = baue(voll);
   for (const datei of seiten(z)) {
     const html = readFileSync(join(z, datei), 'utf8');
-    assert.match(html, datei.startsWith('demo') ? /Keine echte Behörde/ : /kein Angebot einer Behörde/);
+    assert.match(html, /Privates Hobbyprojekt, kein Angebot einer Behörde/);
     assert.doesNotMatch(html, /kern-kopfzeile|Offizielle Website/);
   }
 });

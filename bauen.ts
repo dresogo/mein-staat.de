@@ -25,7 +25,6 @@ export function bauen(ziel: string, s: Seite = standard): void {
 
   const kern = join(hier, 'node_modules/@kern-ux/native');
   cpSync(join(kern, 'dist/kern.min.css'), join(ziel, 'kern/kern.min.css'));
-  cpSync(join(kern, 'LICENSE.md'), join(ziel, 'kern/KERN-LICENSE.md'));
   for (const schnitt of ['Regular', 'Medium', 'SemiBold', 'Bold']) {
     cpSync(join(kern, `dist/fonts/fira-sans/FiraSans-${schnitt}.woff2`), join(ziel, `kern/FiraSans-${schnitt}.woff2`));
   }
