@@ -1,0 +1,27 @@
+{
+  "name": "mein-staat",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "bauen": "node bauen.ts",
+    "veroeffentlichen": "node bauen.ts --veroeffentlichen",
+    "ansehen": "node bauen.ts && node ansehen.ts",
+    "start": "node start.ts",
+    "test": "tsc && node --test test/*.test.ts",
+    "klicktest": "node bauen.ts && node test/klick.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "axe-core": "^4.14.1",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@kern-ux/native": "2.10.1",
+    "nodemailer": "^11.4.1"
+  }
+}

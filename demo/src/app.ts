@@ -1,0 +1,147 @@
+// Verbindet Zustand, Adresse und Klicks.
+import {
+  ANLAGEN, beispiele, euro, hoechstens, leseEuro, neuerAntrag, plusTage, pruefeEingabe, schritt, tagText,
+  type Aktion, type Angaben, type Antrag, type Fehler, type Rolle,
+} from './model.ts';
+import { ROLLEN, angehaengt, grenzeText, seite, type Ort, type Zustand } from './seiten.ts';
+import { html } from './html.ts';
+
+type Hot = { snapshot(f: () => unknown): void; ready?: (f: (d: unknown) => void) => void; data?: unknown };
+const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
+const SPEICHER = 'vereinszuschuss-demo-1';
+const heute = () => tagText(new Date());
+const $ = (id: string) => document.getElementById(id);
+
+const anfang = (): Zustand => ({ antraege: beispiele(heute()), felder: {}, anlagen: [] });
+let z: Zustand = anfang();
+let fehler: Fehler[] = [];
+
+const gueltig = (d: unknown): d is Zustand => !!d && Array.isArray((d as Zustand).antraege) && !!(d as Zustand).felder && Array.isArray((d as Zustand).anlagen);
+function lade(d: unknown): void {
+  if (gueltig(d)) { z = d; return; }
+  try {
+    const s: unknown = JSON.parse(localStorage.getItem(SPEICHER) ?? 'null');
+    if (gueltig(s)) z = s;
+  } catch { /* ohne Speicher beginnt die Demo von vorn */ }
+}
+const sichere = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(z)); } catch { /* siehe oben */ } };
+
+function ort(): Ort {
+  const [r = '', ...rest] = location.hash.slice(1).split('-');
+  const rolle = ROLLEN.find((x) => x[0] === r)?.[0] ?? 'verein';
+  return { rolle, seite: rest.join('-') || 'start' };
+}
+function zeichne(ziel?: 'oben' | 'fehler'): void {
+  const o = ort();
+  $('rollen')!.innerHTML = html`${ROLLEN.map(([r, name, tut]) => html`<a href="#${r}-start" ${o.rolle === r && html`aria-current="true"`}><b>${name}</b><small>${tut}</small></a>`)}`.text;
+  $('inhalt')!.innerHTML = seite(z, o, fehler).text;
+  if (ziel === 'oben') { document.querySelector<HTMLElement>('#inhalt h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
+  if (ziel === 'fehler') $('fehlerliste')?.focus();
+}
+const melde = (t: string) => { const m = $('meldung')!; m.textContent = t; m.classList.add('da'); clearTimeout(uhr); uhr = window.setTimeout(() => m.classList.remove('da'), 5000); };
+let uhr = 0;
+const gehe = (h: string) => { if (location.hash === `#${h}`) zeichne('oben'); else location.hash = h; };
+const wert = (id: string) => (z.felder[id] ?? '').trim();
+const leere = (...ids: string[]) => { for (const i of ids) delete z.felder[i]; };
+const zeigeFehler = (f: Fehler[]) => { fehler = f; zeichne('fehler'); };
+
+function angaben(): Angaben {
+  return { zweck: wert('zweck'), beschreibung: wert('beschreibung'), beginn: wert('beginn'), ende: wert('ende'), kosten: leseEuro(wert('kosten')) ?? 0, betrag: leseEuro(wert('betrag')) ?? 0, anlagen: angehaengt(z, 'neu') };
+}
+function absenden(): void {
+  const a = angaben();
+  const f = pruefeEingabe(a, heute());
+  if (f.length) return zeigeFehler(f);
+  const n = neuerAntrag(a, z.antraege, heute());
+  z.antraege.push(n); leere('zweck', 'beschreibung', 'beginn', 'ende', 'kosten', 'betrag');
+  z.anlagen = z.anlagen.filter((x) => !x.startsWith('neu:')); fehler = []; sichere();
+  gehe(`verein-${n.id}`); melde('Antrag eingereicht');
+}
+
+function tue(art: Aktion['art']): void {
+  const o = ort();
+  const i = z.antraege.findIndex((a) => a.id === o.seite);
+  const a = z.antraege[i] as Antrag;
+  const pflicht = (feld: string, text: string): Fehler[] => (wert(feld) ? [] : [{ feld, text }]);
+  let f: Fehler[] = [];
+  let akt: Aktion;
+  switch (art) {
+    case 'fragen': f = pflicht('frage', 'Schreiben Sie, was Sie wissen möchten.'); akt = { art, frage: wert('frage') }; break;
+    case 'antworten': f = pflicht('antwort', 'Schreiben Sie eine Antwort.'); akt = { art, antwort: wert('antwort'), anlagen: angehaengt(z, a.id) }; break;
+    case 'zurueckgeben': f = pflicht('hinweis', 'Schreiben Sie, was geändert werden soll.'); akt = { art, hinweis: wert('hinweis') }; break;
+    case 'vorschlagen': {
+      const wahl = wert('art') === 'ablehnen' ? 'ablehnen' : 'bewilligen';
+      const betrag = leseEuro(wert('bewilligt')) ?? 0;
+      const max = Math.min(a.betrag, hoechstens(a.kosten));
+      if (wahl === 'bewilligen' && !(betrag > 0 && betrag <= max)) f.push({ feld: 'bewilligt', text: `Geben Sie einen Betrag bis ${euro(max)} an.` });
+      f.push(...pflicht('begruendung', 'Begründen Sie die Entscheidung.'));
+      akt = { art, vorschlag: { art: wahl, betrag, begruendung: wert('begruendung') } }; break;
+    }
+    case 'nachweisen': {
+      const ausgaben = leseEuro(wert('ausgaben')) ?? 0;
+      if (!ausgaben) f.push({ feld: 'ausgaben', text: 'Geben Sie die tatsächlichen Kosten als Betrag an.' });
+      f.push(...pflicht('bericht', 'Schreiben Sie kurz, was erreicht wurde.'));
+      akt = { art, nachweis: { ausgaben, bericht: wert('bericht'), belege: angehaengt(z, a.id).includes('Rechnungen und Belege') } }; break;
+    }
+    default: akt = { art };
+  }
+  if (f.length) return zeigeFehler(f);
+  z.antraege[i] = schritt(a, o.rolle, akt, heute());
+  leere('frage', 'antwort', 'hinweis', 'art', 'bewilligt', 'begruendung', 'ausgaben', 'bericht', 'fuer');
+  z.anlagen = z.anlagen.filter((x) => !x.startsWith(`${a.id}:`));
+  fehler = []; sichere(); zeichne('oben'); melde(z.antraege[i]!.verlauf.at(-1)!.was);
+}
+
+/** Füllt Vorschläge vor, damit niemand in der Demo Text erfinden muss. */
+function vorbelegen(): void {
+  const o = ort();
+  const a = z.antraege.find((x) => x.id === o.seite);
+  if (!a || !(o.rolle === 'amt' && a.status === 'eingereicht')) return;
+  if (z.felder['fuer'] === a.id) return;
+  leere('frage', 'art', 'bewilligt', 'begruendung');
+  z.felder['fuer'] = a.id;
+  z.felder['bewilligt'] = (Math.min(a.betrag, hoechstens(a.kosten)) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 });
+  z.felder['begruendung'] = 'Das Vorhaben kommt der Allgemeinheit zugute und erfüllt die Richtlinie.';
+  const fehlt = ANLAGEN.filter((x) => !a.anlagen.includes(x));
+  if (fehlt.length) z.felder['frage'] = `Bitte reichen Sie noch nach: ${fehlt.join(', ')}.`;
+}
+
+function kopiere(): void {
+  const zelle = (t: string) => `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  const text = [['Aktenzeichen', 'Verein', 'Vorhaben', 'Stand', 'Beantragt', 'Bewilligt'], ...z.antraege.map((a) => [a.id.toUpperCase(), a.verein, a.zweck, a.status, euro(a.betrag), euro(a.vorschlag?.betrag ?? 0)])]
+    .map((r) => r.map(zelle).join(';')).join('\n');
+  navigator.clipboard.writeText(text).then(() => melde('Liste kopiert, in eine Tabelle einfügen'), () => melde('Kopieren ist in diesem Browser nicht erlaubt'));
+}
+
+document.addEventListener('click', (e) => {
+  const t = (e.target as Element).closest<HTMLElement>('[data-tun],[data-zu]');
+  if (!t) return;
+  if (t.dataset['zu']) { e.preventDefault(); $(t.dataset['zu'])?.focus(); return; }
+  const was = t.dataset['tun']!;
+  if (was === 'neustart') { z = anfang(); fehler = []; sichere(); gehe('verein-start'); melde('Demo zurückgesetzt'); return; }
+  if (was === 'kopieren') return kopiere();
+  if (was === 'anlage') {
+    const w = t.dataset['wert']!;
+    z.anlagen = z.anlagen.includes(w) ? z.anlagen.filter((x) => x !== w) : [...z.anlagen, w];
+    sichere(); zeichne();
+    [...document.querySelectorAll<HTMLElement>('[data-tun=anlage]')].find((x) => x.dataset['wert'] === w)?.focus();
+    return;
+  }
+  if (was === 'beispiel') {
+    Object.assign(z.felder, { zweck: 'Trikots für die Mädchenmannschaft', beschreibung: 'Unsere neue Mädchenmannschaft mit 22 Spielerinnen startet im Frühjahr in den Ligabetrieb. Wir schaffen einen Satz Trikots und Trainingsmaterial an.', beginn: plusTage(heute(), 45), ende: plusTage(heute(), 75), kosten: '3.200,00', betrag: '1.600,00' });
+    z.anlagen = [...z.anlagen.filter((x) => !x.startsWith('neu:')), 'neu:Vereinssatzung', 'neu:Kostenplan']; fehler = []; sichere(); zeichne('oben'); melde('Ausgefüllt, ein Dokument fehlt absichtlich'); return;
+  }
+  tue(was as Aktion['art']);
+});
+document.addEventListener('submit', (e) => { e.preventDefault(); absenden(); });
+document.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement;
+  z.felder[t.name] = t.value; sichere();
+  if (t.name === 'kosten') { const g = $('grenze'); if (g) g.textContent = grenzeText(z); }
+  if (t.name === 'art') $('nur-ja')!.hidden = t.value === 'ablehnen';
+});
+addEventListener('hashchange', () => { fehler = []; vorbelegen(); zeichne('oben'); });
+
+const start = (d: unknown) => { lade(d); vorbelegen(); zeichne(); };
+hot?.snapshot(() => z);
+if (hot?.ready) hot.ready(start); else start(hot?.data);
