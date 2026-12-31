@@ -107,7 +107,7 @@ test('wer das Formular ständig abschickt, wird abgewiesen, andere nicht', async
 
 test('jede Antwort trägt die Schutzangaben, auch Fehlerseiten', async (t) => {
   const { url } = await aufbauen(t);
-  for (const pfad of ['/', '/bewerbung', '/kritik', '/gibtsnicht']) {
+  for (const pfad of ['/', '/bewerbung', '/kritik', '/vorschlag', '/gibtsnicht']) {
     const { headers } = await fetch(url + pfad);
     assert.match(headers.get('content-security-policy') ?? '', /default-src 'none'.*frame-ancestors 'none'/);
     assert.doesNotMatch(headers.get('content-security-policy') ?? '', /unsafe/);
@@ -179,6 +179,20 @@ test('Kritik: das Formular läuft über den Server, Eingaben schleusen nichts ei
   assert.equal(w.post.length, 0);
   assert.equal((await sende({ marke, text: 'Gute Idee' })).status, 200);
   assert.equal(w.post.length, 1);
+});
+
+test('Vorschlag an den Staat: läuft getrennt von der Kritik, ohne Feld für Name oder E-Mail', async (t) => {
+  const { url, w } = await aufbauen(t);
+  const html = await (await fetch(`${url}/vorschlag`)).text();
+  assert.doesNotMatch(html, /name="(adresse|name)"/);
+  assert.match(html, /geht nicht an eine Behörde/);
+  const marke = /name="marke" value="([^"]+)"/.exec(html)?.[1] ?? '';
+  w.uhr += 5_000;
+  const sende = (pfad: string, f: Record<string, string>) => fetch(url + pfad, { method: 'POST', body: new URLSearchParams(f), headers: { 'x-forwarded-for': '203.0.113.7' } });
+  assert.equal((await sende('/kritik', { marke, text: 'x' })).status, 422, 'die Marke gilt nur für ihr eigenes Formular');
+  assert.equal((await sende('/vorschlag', { marke, thema: '"><script>', text: 'x' })).status, 422);
+  assert.equal((await sende('/vorschlag', { marke, thema: 'Verkehr', text: 'Weniger Schilder', adresse: 'kim@beispiel.test', name: 'Kim' })).status, 200);
+  assert.deepEqual(w.post, [{ an: 'postfach@beispiel.test', betreff: 'Vorschlag an den Staat: Verkehr', text: 'Thema: Verkehr\n\nWeniger Schilder' }]);
 });
 
 test('ohne Postfach ist das Formular aus, der Rest der Seite läuft', async (t) => {

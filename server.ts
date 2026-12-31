@@ -1,10 +1,10 @@
-// Liefert dist/ aus und nimmt Bewerbungen (/bewerbung) und Kritik (/kritik) entgegen.
+// Liefert dist/ aus und nimmt Bewerbungen (/bewerbung), Kritik (/kritik) und Vorschläge an den Staat (/vorschlag) entgegen.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { extname, join, relative, sep } from 'node:path';
 import { Bewerbungen, type Ansicht, type Post } from './bewerbung.ts';
-import { Kritik, type KritikAnsicht } from './kritik.ts';
+import { Kritik, type Art, type KritikAnsicht } from './kritik.ts';
 import type { Seite } from './seite.config.ts';
 import { bewerbungsseite } from './webseite/bewerbung.ts';
 import { kritikseite } from './webseite/kritik.ts';
@@ -62,8 +62,8 @@ const vonHier = (anfrage: IncomingMessage, s: Seite): boolean => {
 export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; post?: { adresse: string; post: Post } | undefined; jetzt?: () => number }): Server {
   const mit = o.post && { post: o.post.post, postfach: o.post.adresse, name: o.seite.name, ...(o.jetzt ? { jetzt: o.jetzt } : {}) };
   const bewerbungen = mit && new Bewerbungen(mit);
-  const kritik = mit && new Kritik(mit);
-  if (mit) setInterval(() => { bewerbungen?.aufraeumen(); kritik?.aufraeumen(); }, 60_000).unref();
+  const kritiken = mit && { kritik: new Kritik({ ...mit, art: 'kritik' }), vorschlag: new Kritik({ ...mit, art: 'vorschlag' }) };
+  if (mit) setInterval(() => { bewerbungen?.aufraeumen(); kritiken?.kritik.aufraeumen(); kritiken?.vorschlag.aufraeumen(); }, 60_000).unref();
 
   // Alle Dateien einmal beim Start lesen. Eine Anfrage kann danach nur noch bekannte Namen
   // nachschlagen und nie auf die Festplatte greifen.
@@ -75,6 +75,7 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
   const jetzt = o.jetzt ?? Date.now;
   let gezaehlt = new Map<string, number>();
   let seit = jetzt();
+  setInterval(() => { if (jetzt() - seit >= ANFRAGEN.je - 60_000) { gezaehlt = new Map(); seit = jetzt(); } }, 60_000).unref(); // IP-Adressen auch ohne neue Anfragen vergessen
   const zuViele = (wer: string): boolean => {
     if (jetzt() - seit >= ANFRAGEN.je || gezaehlt.size >= ANFRAGEN.merken) { gezaehlt = new Map(); seit = jetzt(); }
     const n = (gezaehlt.get(wer) ?? 0) + 1;
@@ -97,12 +98,12 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
         return sende(308, '', { location: new URL(encodeURI(pfad).replace(/^\/+/, '/'), o.seite.adresse).href });
       }
 
-      if (pfad === '/bewerbung' || pfad === '/kritik') {
+      const art: Art | undefined = pfad === '/kritik' ? 'kritik' : pfad === '/vorschlag' ? 'vorschlag' : undefined;
+      if (pfad === '/bewerbung' || art) {
         const b = (status: number, a?: Ansicht): void => formular(status, bewerbungsseite(o.seite, o.fertig, a));
-        const k = (status: number, a?: KritikAnsicht): void => formular(status, kritikseite(o.seite, o.fertig, a));
-        const istKritik = pfad === '/kritik';
-        if (!bewerbungen || !kritik) return istKritik ? k(503) : b(503);
-        if (anfrage.method === 'GET' || anfrage.method === 'HEAD') return istKritik ? k(200, kritik.neu()) : b(200, { schritt: 'adresse' });
+        const k = (status: number, a?: KritikAnsicht): void => formular(status, kritikseite(o.seite, o.fertig, art ?? 'kritik', a));
+        if (!bewerbungen || !kritiken) return art ? k(503) : b(503);
+        if (anfrage.method === 'GET' || anfrage.method === 'HEAD') return art ? k(200, kritiken[art].neu()) : b(200, { schritt: 'adresse' });
         if (anfrage.method !== 'POST') return text(405, 'Nicht erlaubt');
         if (!vonHier(anfrage, o.seite) || !anfrage.headers['content-type']?.startsWith('application/x-www-form-urlencoded')) return text(403, 'Bitte das Formular auf der Webseite benutzen.');
         const wer = anschluss(anfrage);
@@ -110,9 +111,9 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
         const daten = await lies(anfrage);
         if (!daten) return text(413, 'Der Text ist zu lang.');
         const feld = (n: string): string => daten.get(n) ?? '';
-        if (feld('kommentar')) return istKritik ? k(200, { schritt: 'fertig' }) : b(200, { schritt: 'fertig' }); // unsichtbares Feld, füllen nur Programme aus
+        if (feld('kommentar')) return art ? k(200, { schritt: 'fertig' }) : b(200, { schritt: 'fertig' }); // unsichtbares Feld, füllen nur Programme aus
         const status = (a: Ansicht | KritikAnsicht): number => ('fehler' in a && a.fehler ? 422 : 200);
-        if (istKritik) { const a = await kritik.senden(feld, wer); return k(status(a), a); }
+        if (art) { const a = await kritiken[art].senden(feld, wer); return k(status(a), a); }
         const a = await bewerbungen.bearbeiten(feld, wer);
         return b(status(a), a);
       }

@@ -28,14 +28,14 @@ ${fertig ? `<link rel="canonical" href="${sicher(adresse)}">` : '<meta name="rob
 <aside class="privat" aria-label="Hinweis zum Betreiber"><p class="breite"><strong>Privates Hobbyprojekt, kein Angebot einer Behörde.</strong> Echte Anträge stellen Sie bei Ihrer Gemeinde.</p></aside>
 <header class="kopf breite">
 <a class="marke" href="index.html"><span>${sicher(s.name)}<small>nicht offiziell</small></span></a>
-<nav aria-label="Hauptmenü"><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a><a href="kritik">Kritik</a><a href="demo/index.html">Demo</a></nav>
+<nav aria-label="Hauptmenü"><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="vorschlag">Vorschläge</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a><a href="demo/index.html">Demo</a></nav>
 </header>
 <main id="inhalt">
 ${o.inhalt}
 </main>
 <footer><div class="breite">
 <p>${sicher(s.name)} ist ein privates Projekt. Code unter der Lizenz <a class="kern-link" href="${sicher(s.code)}/blob/main/LICENSE">AGPL-3.0</a>, Gestaltung mit <a class="kern-link" href="https://www.designsystem.gov.de/">KERN</a>.</p>
-<nav aria-label="Rechtliches"><a class="kern-link" href="kritik">Kritik und Vorschläge</a><a class="kern-link" href="impressum.html">Impressum</a><a class="kern-link" href="datenschutz.html">Datenschutz</a></nav>
+<nav aria-label="Rechtliches"><a class="kern-link" href="vorschlag">Vorschlag an den Staat</a><a class="kern-link" href="kritik">Kritik am Projekt</a><a class="kern-link" href="impressum.html">Impressum</a><a class="kern-link" href="datenschutz.html">Datenschutz</a></nav>
 </div></footer>
 </body>
 </html>
@@ -172,11 +172,19 @@ ${frage('Was heißt offener Code?', `Alle können nachlesen, wie die Plattform f
 </div>
 </section>
 
-<section class="breite geteilt" id="kritik" aria-labelledby="kritik-titel">
-<h2 class="kern-heading-large" id="kritik-titel">Kritik und Vorschläge</h2>
+<section class="breite geteilt" id="vorschlag" aria-labelledby="vorschlag-titel">
+<h2 class="kern-heading-large" id="vorschlag-titel">Was soll der Staat einfacher machen?</h2>
 <div>
-<p>Die Plattform soll denen helfen, die Anträge stellen. Schreiben Sie, was Sie an Behördengängen stört oder was hier fehlt. Das geht auch ohne Namen und ohne E-Mail-Adresse.</p>
-<p class="tun"><a class="kern-btn kern-btn--secondary" href="kritik"><span class="kern-label">Kritik oder Vorschlag schreiben</span></a></p>
+<p>Zu viele Formulare, doppelte Nachweise, lange Wege: Schlagen Sie vor, was wegfallen oder besser laufen kann. Das geht anonym, ohne Namen und ohne E-Mail-Adresse. Wir sammeln die Vorschläge. An eine Behörde gehen sie zurzeit nicht.</p>
+<p class="tun"><a class="kern-btn kern-btn--primary" href="vorschlag"><span class="kern-label">Vorschlag machen</span></a></p>
+</div>
+</section>
+
+<section class="breite geteilt" id="kritik" aria-labelledby="kritik-titel">
+<h2 class="kern-heading-large" id="kritik-titel">Kritik am Projekt</h2>
+<div>
+<p>Was fehlt auf dieser Seite oder in der Demo, was ist unverständlich? Schreiben Sie es uns, gern auch ohne Namen.</p>
+<p class="tun"><a class="kern-btn kern-btn--secondary" href="kritik"><span class="kern-label">Kritik schreiben</span></a></p>
 </div>
 </section>
 
@@ -225,9 +233,13 @@ ${anschrift(s)}
 <p>Adresse und Code liegen bis zum Abschicken nur im Arbeitsspeicher des Servers, längstens zwei Stunden. Damit niemand über das Formular massenhaft E-Mails verschickt, merkt sich der Server außerdem 24 Stunden lang, an welche E-Mail-Adresse und von welcher IP-Adresse aus ein Code angefordert wurde. Danach löscht er beides. Wie oft ein Anschluss das Formular abgeschickt hat, zählt er höchstens eine Viertelstunde lang.</p>
 <p>Die fertige Bewerbung geht als E-Mail an ein Postfach bei der Firma ${angabe(s.hoster.name, 'Anbieter')} und dient nur dazu, über die Mitarbeit zu entscheiden und Ihnen zu antworten. Rechtsgrundlage ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, passende Mitwirkende zu finden und Missbrauch zu verhindern.</p>
 <p>Nach einer Absage wird die Bewerbung gelöscht nach: ${angabe(s.bewerbung.geloeschtNach, 'Frist')}. Wenn Sie mitarbeiten, bleibt sie gespeichert, solange Sie zum Team gehören. Sie können sie jederzeit zurückziehen, dann wird sie gelöscht.</p>
-<h2 class="kern-heading-medium" id="kritik">Kritik und Vorschläge</h2>
-<p>Im Formular für Kritik und Vorschläge ist nur die Nachricht Pflicht. Eine E-Mail-Adresse geben Sie nur an, wenn Sie eine Antwort möchten. Die Nachricht geht als E-Mail an ein Postfach bei der Firma ${angabe(s.hoster.name, 'Anbieter')} und wird nicht veröffentlicht. Ihre IP-Adresse steht nicht darin.</p>
-<p>Gegen massenhafte Nachrichten merkt sich der Server 24 Stunden lang im Arbeitsspeicher, von welcher IP-Adresse aus eine Nachricht kam. Rechtsgrundlage ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, das Projekt zu verbessern und Missbrauch zu verhindern. Die Nachricht wird gelöscht, sobald sie nicht mehr gebraucht wird.</p>
+<h2 class="kern-heading-medium" id="kritik">Kritik am Projekt</h2>
+<p>Im Formular für Kritik und Vorschläge zum Projekt ist nur die Nachricht Pflicht. Eine E-Mail-Adresse geben Sie nur an, wenn Sie eine Antwort möchten. Die Nachricht geht als E-Mail an ein Postfach bei der Firma ${angabe(s.hoster.name, 'Anbieter')} und wird nicht veröffentlicht. Ihre IP-Adresse steht nicht darin.</p>
+<p>Gegen massenhafte Nachrichten merkt sich der Server 24 Stunden lang im Arbeitsspeicher einen Prüfwert, der aus Ihrer IP-Adresse berechnet wird. Rechtsgrundlage ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, das Projekt zu verbessern und Missbrauch zu verhindern. Die Nachricht wird gelöscht, sobald sie nicht mehr gebraucht wird.</p>
+<h2 class="kern-heading-medium" id="vorschlag">Vorschläge an den Staat</h2>
+<p>Für einen Vorschlag wählen Sie ein Thema und schreiben einen Text. Nach Namen oder E-Mail-Adresse wird nicht gefragt. Thema und Text gehen als E-Mail an ein Postfach bei der Firma ${angabe(s.hoster.name, 'Anbieter')}. Sie werden zurzeit weder veröffentlicht noch an Behörden weitergegeben. Ihre IP-Adresse steht nicht in der Nachricht.</p>
+<p>Um massenhafte Nachrichten abzuwehren, verarbeitet der Server Ihre IP-Adresse kurz und merkt sich dazu 24 Stunden lang einen Prüfwert im Arbeitsspeicher, getrennt vom Text. Die IP-Adresse selbst behält er dafür höchstens eine Viertelstunde. Zusätzlich gelten die Angaben unter „Aufruf der Seite“. Über die Uhrzeit ließe sich ein Protokoll theoretisch mit einer Nachricht in Verbindung bringen. Das tun wir nicht.</p>
+<p>Schreiben Sie bitte nichts, woran man Sie oder andere erkennt. Tun Sie es doch, werden solche Stellen gelöscht. Rechtsgrundlage für die technische Verarbeitung ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, Vorschläge zu sammeln und Missbrauch zu verhindern. Weil der Betreiber Sie nicht kennt, kann er einen einzelnen Vorschlag nachträglich nicht Ihnen zuordnen.</p>
 <h2 class="kern-heading-medium">Ihre Rechte</h2>
 <p>Sie können Auskunft über Ihre Daten verlangen und sie berichtigen, löschen oder einschränken lassen. Der Verarbeitung auf Grundlage berechtigter Interessen können Sie widersprechen. Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel an Ihrem Wohnort.</p>
 </article>`,

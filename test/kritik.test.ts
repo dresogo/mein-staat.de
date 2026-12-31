@@ -5,7 +5,7 @@ import { KRITIK, Kritik } from '../kritik.ts';
 
 function aufbauen() {
   const w = { uhr: 1_000_000, kaputt: false, post: [] as Nachricht[] };
-  const k = new Kritik({ postfach: 'postfach@beispiel.test', name: 'x', jetzt: () => w.uhr, post: async (n) => { if (w.kaputt) throw new Error('kaputt'); w.post.push(n); } });
+  const k = new Kritik({ art: 'kritik', postfach: 'postfach@beispiel.test', name: 'x', jetzt: () => w.uhr, post: async (n) => { if (w.kaputt) throw new Error('kaputt'); w.post.push(n); } });
   const marke = (warten = KRITIK.mindestens): string => { const a = k.neu(); w.uhr += warten; return a.schritt === 'schreiben' ? a.marke : ''; };
   const sende = (f: Record<string, string>, wer = '10.0.0.1') => k.senden((n) => f[n] ?? '', wer);
   return { w, marke, sende };

@@ -2,7 +2,7 @@ import { GRENZEN, type Ansicht, type Fehler } from '../bewerbung.ts';
 import type { Seite } from '../seite.config.ts';
 import { rahmen, sicher } from './seiten.ts';
 
-export type Feld = { freiwillig?: boolean; id: string; label: string; hinweis?: string; fehler?: string | undefined; wert?: string | undefined; art: string; mehrzeilig?: boolean };
+export type Feld = { freiwillig?: boolean; auswahl?: string[]; id: string; label: string; hinweis?: string; fehler?: string | undefined; wert?: string | undefined; art: string; mehrzeilig?: boolean };
 
 export function feld(f: Feld): string {
   const beschrieben = [f.hinweis && `${f.id}-hinweis`, f.fehler && `${f.id}-fehler`].filter(Boolean).join(' ');
@@ -10,7 +10,7 @@ export function feld(f: Feld): string {
   return `<div class="kern-form-input${f.fehler ? ' kern-form-input--error' : ''}">
 <label class="kern-label" for="${f.id}">${f.label}</label>
 ${f.hinweis ? `<div class="kern-hint" id="${f.id}-hinweis">${f.hinweis}</div>` : ''}
-${f.mehrzeilig ? `<textarea ${attr}>\n${sicher(f.wert ?? '')}</textarea>` : `<input ${attr} value="${sicher(f.wert ?? '')}">`}
+${f.auswahl ? `<div class="kern-form-input__select-wrapper"><select ${attr.replace('kern-form-input__input--error', 'kern-form-input__select--error').replace('kern-form-input__input', 'kern-form-input__select')}><option value="">Bitte wählen</option>${f.auswahl.map((w) => `<option${w === f.wert ? ' selected' : ''}>${sicher(w)}</option>`).join('')}</select></div>` : f.mehrzeilig ? `<textarea ${attr}>\n${sicher(f.wert ?? '')}</textarea>` : `<input ${attr} value="${sicher(f.wert ?? '')}">`}
 ${f.fehler ? `<p class="kern-error" id="${f.id}-fehler"><span class="kern-icon kern-icon--danger kern-icon--small" aria-hidden="true"></span><span class="kern-body">${sicher(f.fehler)}</span></p>` : ''}
 </div>`;
 }

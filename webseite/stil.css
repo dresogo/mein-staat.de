@@ -62,7 +62,7 @@ main>section{scroll-margin-top:24px}
 footer{margin-top:var(--luecke);border-top:1px solid var(--kern-color-layout-border);font-size:1rem}
 main:has(.schluss)+footer{margin-top:0}
 footer div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 24px;padding-block:20px}
-footer nav{display:flex;gap:8px 24px}footer nav a{padding-block:10px}
+footer nav{flex-wrap:wrap;display:flex;gap:8px 24px}footer nav a{padding-block:10px}
 
 .lesen{padding-top:clamp(32px,5vw,64px)}
 .lesen>*{max-width:42rem}
