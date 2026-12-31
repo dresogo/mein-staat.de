@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EINTRAEGE, LAGEN, alleEintraege, amtlicheAdresse, ausEntwurf, alsEntwurf, beispielSuchen, ohneTreffer, pruefeEntwurf, suche, veraltet, zaehle } from '../beispiel/src/wegweiser.ts';
+import { EINTRAEGE, LAGEN, alleEintraege, amtlicheAdresse, ausEntwurf, alsEntwurf, artVon, beispielSuchen, ohneTreffer, pruefeEntwurf, suche, veraltet, zaehle } from '../beispiel/src/wegweiser.ts';
 import { freieTage, neuerTermin, standardZeiten } from '../beispiel/src/termine.ts';
-import { THEMEN, anfrageSchritt, beispielAnfragen } from '../beispiel/src/anfrage.ts';
+import { istFeiertag } from '../beispiel/src/zuschuss.ts';
+import { THEMEN, anfrageSchritt, beispielAnfragen, plusWerktage } from '../beispiel/src/anfrage.ts';
 import { seite, type Zustand } from '../beispiel/src/seiten.ts';
 
 const H = '2027-01-08'; // ein Freitag
@@ -70,4 +71,16 @@ test('Beide Seiten können einen Termin absagen, danach stehen neue zur Wahl', (
     assert.match(n.nachrichten.at(-1)!.text, /12\. Januar, 09:20 Uhr abgesagt\. Krank\.$/);
     assert.throws(() => anfrageSchritt(n, wer, { art: 'absagen', grund: '', angebot: [] }, H));
   }
+});
+test('An bundesweiten Feiertagen gibt es keine Termine und keine Fristen', () => {
+  // Ostermontage, unabhängig nachgeschlagen
+  for (const t of ['2024-04-01', '2025-04-21', '2026-04-06', '2027-03-29', '2028-04-17', '2038-04-26']) assert.ok(istFeiertag(t), t);
+  for (const t of ['2027-01-01', '2027-03-26', '2027-05-06', '2027-05-17', '2027-10-03', '2027-12-25']) assert.ok(istFeiertag(t), t);
+  for (const t of ['2027-03-28', '2027-01-06', '2027-03-30', '2027-10-31']) assert.ok(!istFeiertag(t), t);
+  assert.equal(plusWerktage('2026-12-30', 3), '2027-01-05');
+  assert.deepEqual(freieTage([], '2026-12-30', { tage: [5], uhr: ['09:20'] }, 1), [{ tag: '2027-01-08', frei: ['2027-01-08 09:20'] }]);
+});
+test('Die Angabe am Anliegen verspricht nicht mehr, als hier geht', () => {
+  const art = (id: string) => artVon(EINTRAEGE.find((e) => e.id === id)!);
+  assert.deepEqual(['zuschuss', 'mangel', 'ausweis', 'kfz', 'hund-fund'].map(art), ['hier', 'hier', 'termin', 'amt', 'info']);
 });

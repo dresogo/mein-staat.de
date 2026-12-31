@@ -6,7 +6,7 @@ Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Antrag bea
 
 | Angemeldet als Bürger | Angemeldet als Kommune |
 | --- | --- |
-| ![Angemeldet als Bürger: Übersicht mit offenen Aufgaben und Vorgängen](webseite/bilder/beispiel-buerger.png) | ![Angemeldet als Kommune: Fragen und Anträge, die auf die Verwaltung warten](webseite/bilder/beispiel-kommune.png) |
+| ![Angemeldet als Bürger: Übersicht mit offenen Aufgaben und Vorgängen](webseite/bilder/beispiel-buerger.png) | ![Angemeldet als Kommune: Fragen, die im Bürgerbüro auf eine Antwort warten](webseite/bilder/beispiel-kommune.png) |
 
 ## Worum es geht
 

@@ -4,6 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { bauen, fehlendeAngaben, verhindertVeroeffentlichung } from '../bauen.ts';
+import { EINTRAEGE } from '../beispiel/src/wegweiser.ts';
+import { ROLLEN } from '../beispiel/src/konten.ts';
 import { seite, type Seite } from '../seite.config.ts';
 
 const leer: Seite = { ...seite, betreiber: { name: '', strasse: '', ort: '', email: '' }, hoster: { name: '', anschrift: '', standort: '', protokolleGeloeschtNach: '' }, bewerbung: { postfach: '', geloeschtNach: '' } };
@@ -85,4 +87,11 @@ test('beide Beispielkonten sind Teil der Webseite und als Beispiel erkennbar', (
     assert.match(html, new RegExp(`Angemeldet als ${wer}</b><span>Beispielkonto, Vorgänge sind erfunden`));
     assert.match(html, /<a class="marke" href="#start"/);
   }
+});
+
+test('die Zahlen auf der Startseite stimmen mit den Beispielkonten überein', () => {
+  const html = readFileSync(join(baue(voll), 'index.html'), 'utf8');
+  assert.match(html, new RegExp(`Auskunft zu ${EINTRAEGE.length} Anliegen`));
+  assert.equal(Object.keys(ROLLEN).length, 9, 'Startseite und README nennen neun Beschäftigte');
+  assert.match(html, /Neun Beschäftigte/); assert.match(html, /für neun Beschäftigte/);
 });

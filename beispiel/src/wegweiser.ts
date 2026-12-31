@@ -25,9 +25,9 @@ export const LAGEN: Record<string, string> = {
   soziales: 'Sozialleistungen', recht: 'Recht und Verbraucherschutz', notlagen: 'Notlagen und Opferhilfen', umwelt: 'Umwelt und Klima', alter: 'Altersvorsorge und Ruhestand', sterbefall: 'Sterbefall und Nachlass',
 };
 /** Was auf dieser Seite möglich ist. Steht an jedem Anliegen, bevor jemand klickt. */
-export type Art = 'hier' | 'amt' | 'info';
-export const ARTEN: Record<Art, string> = { hier: 'Geht direkt hier', amt: 'Weiter zum amtlichen Dienst', info: 'Nur Auskunft' };
-export const artVon = (e: Eintrag): Art => (e.antrag || e.thema ? 'hier' : e.adresse ? 'amt' : 'info');
+export type Art = 'hier' | 'termin' | 'amt' | 'info';
+export const ARTEN: Record<Art, string> = { hier: 'Geht direkt hier', termin: 'Termin hier buchen', amt: 'Weiter zum amtlichen Dienst', info: 'Nur Auskunft' };
+export const artVon = (e: Eintrag): Art => (e.antrag ? 'hier' : e.thema ? 'termin' : e.adresse ? 'amt' : 'info');
 export const passtZu = (e: Eintrag, g: Gruppe): boolean => (e.fuer ?? ['ich']).includes(g);
 
 export interface Suche { wort: string; anzahl: number }

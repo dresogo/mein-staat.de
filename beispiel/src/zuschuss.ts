@@ -66,6 +66,20 @@ export const plusTage = (t: string, n: number): string => {
   d.setDate(d.getDate() + n);
   return tagText(d);
 };
+/** Feiertage, die in allen Bundesländern gelten. Regionale wie Heilige Drei Könige müsste jede Kommune selbst eintragen. */
+export function istFeiertag(t: string): boolean {
+  if (['01-01', '05-01', '10-03', '12-25', '12-26'].includes(t.slice(5))) return true;
+  // Ostersonntag nach Gauß, in der Fassung von Lichtenberg
+  const j = Number(t.slice(0, 4));
+  const k = Math.floor(j / 100);
+  const m = 15 + Math.floor((3 * k + 3) / 4) - Math.floor((8 * k + 13) / 25);
+  const a = j % 19;
+  const d = (19 * a + m) % 30;
+  const og = 21 + d - Math.floor((d + Math.floor(a / 11)) / 29);
+  const sz = 7 - ((j + Math.floor(j / 4) + 2 - Math.floor((3 * k + 3) / 4)) % 7);
+  const ostern = plusTage(`${j}-03-01`, og + 7 - ((og - sz) % 7) - 1);
+  return [-2, 1, 39, 50].some((n) => plusTage(ostern, n) === t); // Karfreitag, Ostermontag, Himmelfahrt, Pfingstmontag
+}
 /** Addiert Monate und bleibt am Monatsende, statt in den nächsten Monat zu rutschen. */
 export function plusMonate(t: string, n: number): string {
   const d = alsDatum(t);
@@ -214,7 +228,7 @@ export function beispiele(heute: string): Antrag[] {
       ],
     },
     {
-      id: 'vf-012', verein: 'Chorgemeinschaft Klangfarben e. V.', kontakt: 'Mika Tonleiter', zweck: 'Sommerkonzert im Stadtpark',
+      id: 'vf-012', verein: 'Chorgemeinschaft Klangfarben e. V.', kontakt: 'Mika Tonleiter', zweck: 'Konzert im Stadtpark',
       beschreibung: 'Öffentliches Konzert mit drei Chören aus der Region. Der Eintritt ist frei.',
       beginn: in_(80), ende: in_(81), kosten: 380_000, betrag: 190_000, anlagen: ['Vereinssatzung', 'Kostenplan'], status: 'eingereicht', rueckfragen: [],
       verlauf: [{ am: vor(6), wer: 'Mika Tonleiter', was: 'Antrag eingereicht' }],

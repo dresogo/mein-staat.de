@@ -9,7 +9,7 @@ function inhalt(s: Seite, art: Art, a: KritikAnsicht | undefined): { titel: stri
   if (a.schritt === 'fertig') return { titel: 'Danke, Ihre Nachricht ist angekommen', html: `<p>Haben Sie eine E-Mail-Adresse angegeben, bekommen Sie eine Antwort, wenn es etwas zu klären gibt.</p>
 <p><a class="kern-link" href="index.html">Zurück zu ${sicher(s.name)}</a></p>` };
   const f = a.fehler;
-  return { titel: 'Kritik und Vorschläge', html: `<p>Was fehlt Ihnen, was stört Sie, was sollte die Plattform können? Schreiben Sie es auf, auch ohne Namen.</p>
+  return { titel: 'Kritik am Projekt', html: `<p>Was fehlt Ihnen, was stört Sie, was sollte die Plattform können? Schreiben Sie es auf, auch ohne Namen.</p>
 <p>Geht es Ihnen um Bürokratie und Behörden allgemein? Dafür gibt es <a class="kern-link" href="vorschlag">Vorschläge an den Staat</a>.</p>
 <p>${sicher(s.name)} ist ein privates Projekt. Beschwerden über ein Amt oder einen laufenden Antrag schicken Sie bitte direkt an Ihre Gemeinde.</p>
 ${nichtVerschickt(f?.['senden'])}

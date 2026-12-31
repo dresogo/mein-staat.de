@@ -1,5 +1,5 @@
 // Fragen ans Amt mit Terminvergabe. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
-import { alsDatum, plusTage } from './zuschuss.ts';
+import { alsDatum, istFeiertag, plusTage } from './zuschuss.ts';
 import { freieTage, standardZeiten, type Zeiten } from './termine.ts';
 
 export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Hundesteuer', 'Verein und Veranstaltung', 'Etwas anderes'];
@@ -38,9 +38,9 @@ export const DATEIEN: Record<Seite, string[]> = {
   kommune: ['Merkblatt Umzug.pdf', 'Vordruck Vollmacht.pdf'],
 };
 
-/** Zählt Werktage ohne Feiertage. */
+/** Zählt Montag bis Freitag, bundesweite Feiertage nicht. */
 export function plusWerktage(tag: string, anzahl: number): string {
-  for (let n = 0; n < anzahl;) { tag = plusTage(tag, 1); if (![0, 6].includes(alsDatum(tag).getDay())) n++; }
+  for (let n = 0; n < anzahl;) { tag = plusTage(tag, 1); if (![0, 6].includes(alsDatum(tag).getDay()) && !istFeiertag(tag)) n++; }
   return tag;
 }
 export const ANTWORT_WERKTAGE = 3;
@@ -142,7 +142,7 @@ export function beispielAnfragen(heute: string): Anfrage[] {
   const vor = (n: number) => plusTage(heute, -n);
   const frage = (id: string, wer: string, thema: string, tage: number, text: string): Anfrage =>
     ({ id, wer, thema, status: 'offen', angebot: [], videoMoeglich: false, notizen: [], nachrichten: [{ von: 'buerger', text, am: vor(tage), dateien: [] }] });
-  const meine = frage('fr-041', ICH, 'Ausweis und Pass', 3, 'Mein Personalausweis läuft im Frühjahr ab. Brauche ich ein neues Foto, und wann kann ich vorbeikommen?');
+  const meine = frage('fr-041', ICH, 'Ausweis und Pass', 3, 'Mein Personalausweis läuft in drei Monaten ab. Brauche ich ein neues Foto, und wann kann ich vorbeikommen?');
   const umzug = frage('fr-040', ICH, 'Umzug', 12, 'Ich bin in die Gartenstraße gezogen. Was muss ich zum Ummelden mitbringen?');
   return [
     { ...meine, status: 'beantwortet', angebot: freieTermine([], heute), nachrichten: [{ ...meine.nachrichten[0]!, gelesen: vor(2) }, { von: 'kommune', text: BAUSTEINE['Ausweis und Pass']!, am: vor(2), dateien: [] }] },

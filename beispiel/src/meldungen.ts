@@ -70,7 +70,7 @@ const zeile = (id: string) => html`Aktenzeichen ${id.toUpperCase()}`;
 export function meldung(z: Zustand, m: Mangel, k: Konto, f: Fehler[], heute: string): Html {
   const weg = m.stand !== 'nichtMoeglich' && m.stand !== 'doppelt' && stationen(['Meldung', 'Prüfung', 'Arbeit', 'Behoben'], { eingegangen: 1, rueckfrage: 1, inArbeit: 2, behoben: 4 }[m.stand], 'Stand der Meldung');
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>${kopf(artName(m.art), html`${m.ort}, ${zeile(m.id)}`, standMarke(m))}${weg}
-    <div class="schmal">${k.seite === 'buerger' ? fuerMelder(z, m, f) : fuersAmt(z, m, k, f, heute)}${angaben(m)}${verlauf(m, k.seite)}</div>`;
+    <div class="schmal">${k.seite === 'buerger' ? [fuerMelder(z, m, f), angaben(m)] : [angaben(m), fuersAmt(z, m, k, f, heute)]}${verlauf(m, k.seite)}</div>`;
 }
 
 function fuerMelder(z: Zustand, m: Mangel, f: Fehler[]): Html {
