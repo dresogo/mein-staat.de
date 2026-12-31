@@ -1,11 +1,12 @@
 // Ansichten rund um den Wegweiser: Bürger suchen und buchen, die Kommune pflegt Seiten und Terminzeiten.
 import { html, Html } from './html.ts';
-import { EIGENER_VEREIN, alsDatum, datum, type Fehler } from './zuschuss.ts';
+import { alsDatum, datum, type Fehler } from './zuschuss.ts';
 import { terminText, type Anfrage } from './anfrage.ts';
 import { ARTEN, GRUPPEN, LAGEN, adressName, alleEintraege, amtlicheAdresse, artVon, ohneTreffer, passtZu, suche, veraltet, type Eintrag, type Gruppe } from './wegweiser.ts';
 import { freieTage, TAGE, UHRZEITEN } from './termine.ts';
 import { LEISTUNGEN, istLeistung } from './leistung.ts';
-import { DATEI, fehlerliste, feld, hinweis, knopf, kopf, link, nichtGefunden, type Zustand } from './seiten.ts';
+import { BETRIEB } from './konten.ts';
+import { DATEI, belegt, fehlerliste, feld, hinweis, knopf, kopf, link, nichtGefunden, type Zustand } from './seiten.ts';
 
 const zurueck = html`<p><a class="kern-link" href="#anliegen">Zurück zu allen Anliegen</a></p>`;
 const zuEinstellungen = html`<p><a class="kern-link" href="#einstellungen">Zurück zu den Einstellungen</a></p>`;
@@ -73,7 +74,7 @@ export function anliegenSeite(z: Zustand, id: string): Html {
       ${e.gut && html`<section><h2 class="kern-heading-medium">Gut zu wissen</h2><p class="kern-body">${e.gut}</p></section>`}
       <p class="neben">${e.eigen ? `Von Musterstadt zuletzt geändert am ${datum(e.geprueft)}. Musterstadt ist erfunden.` : `Anhand öffentlicher Quellen geprüft am ${datum(e.geprueft)}. Im Einzelfall kann Ihre Gemeinde mehr verlangen.`}</p>
     </div><aside class="feld-blau"><h2 class="kern-heading-medium">Zuständig</h2><p>${e.stelle}</p>
-      ${e.antrag && e.antrag !== 'zuschuss' ? dorthin(e.antrag).map(([name, ziel]) => link(name, ziel)) : e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein. Sie dürfen für den ${EIGENER_VEREIN} handeln.</p>${link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
+      ${e.antrag && e.antrag !== 'zuschuss' ? dorthin(e.antrag).map(([name, ziel]) => link(name, ziel)) : e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein.${z.inhaber.verein && ` Sie dürfen für ${z.inhaber.verein} handeln.`}</p>${z.inhaber.verein && link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
       ${e.thema ? html`${link('Termin buchen', `termin-${e.id}`)}${link('Frage stellen', `frage-${e.id}`)}` : !e.antrag && html`<p class="hell">Musterstadt entscheidet darüber nicht und bietet dafür keine Termine an.</p>`}
       ${adresse && html`<a class="kern-btn kern-btn--primary" href="${adresse}" rel="noreferrer"><span class="kern-label">Weiter zu ${adressName(adresse)}</span></a><p class="hell">Der Link führt zu einer echten Seite des Staates.</p>`}</aside></div>`;
 }
@@ -81,7 +82,7 @@ export function anliegenSeite(z: Zustand, id: string): Html {
 export function terminWahl(z: Zustand, id: string, heute: string): Html {
   const e = finde(z, id);
   if (!e?.thema) return anliegenSeite(z, id);
-  const tage = freieTage(z.anfragen, heute, z.zeiten, 5);
+  const tage = freieTage(belegt(z), heute, z.zeiten, 5);
   return html`<p><a class="kern-link" href="#a-${e.id}">Zurück zu ${e.was}</a></p>${kopf('Termin im Bürgerbüro', html`Für: ${e.was}. Sie können vorher noch <a class="kern-link" href="#frage-${e.id}">eine Frage stellen</a>.`)}
     ${tage.length ? html`<div class="tage">${tage.map((t) => html`<section><h2 class="kern-heading-small">${alsDatum(t.tag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</h2><ul>${t.frei.map((f) => html`<li><button type="button" class="kern-btn kern-btn--secondary" data-tun="termin" data-wert="${e.id}|${f}" aria-label="${terminText(f)} buchen"><span class="kern-label">${f.slice(11)} Uhr</span></button></li>`)}</ul></section>`)}</div>` : html`<p class="kern-body">Gerade ist kein Termin frei. Stellen Sie dem Bürgerbüro eine Frage.</p>`}
     ${e.unterlagen.length > 0 && html`<section><h2 class="kern-heading-medium">Das bringen Sie mit</h2><ul class="kern-list kern-list--bullet">${e.unterlagen.map((u) => html`<li>${u}</li>`)}</ul></section>`}`;
@@ -103,7 +104,7 @@ export function pflege(z: Zustand, heute: string): Html {
 export function pflegeSeite(z: Zustand, id: string, f: Fehler[]): Html {
   const e = finde(z, id);
   if (!e && id !== 'neu') return anliegenSeite(z, id);
-  return html`${zurueck}${kopf(e ? e.was : 'Neue Seite', e ? 'Änderungen sehen Bürger sofort.' : 'Bürger finden die Seite, sobald Sie sie veröffentlichen.', e && html`<a class="kern-btn kern-btn--secondary" href="${DATEI.buerger}#als-ich/a-${e.id}"><span class="kern-label">Als Kim Beispiel ansehen</span></a>`)}
+  return html`${zurueck}${kopf(e ? e.was : 'Neue Seite', e ? 'Änderungen sehen Bürger sofort.' : 'Bürger finden die Seite, sobald Sie sie veröffentlichen.', e && !BETRIEB.echt ? html`<a class="kern-btn kern-btn--secondary" href="${DATEI.buerger}#als-ich/a-${e.id}"><span class="kern-label">Als Kim Beispiel ansehen</span></a>` : undefined)}
     ${fehlerliste(f)}<form id="seite" novalidate class="formular">
       ${feld(z, f, 'w-was', 'Name des Anliegens')}
       <div class="kern-form-input"><label class="kern-label" for="w-lage">Thema</label><div class="kern-form-input__select-wrapper"><select class="kern-form-input__select" id="w-lage" name="w-lage"><option value="">Bitte wählen</option>${Object.entries(LAGEN).map(([w, t]) => html`<option value="${w}" ${z.felder['w-lage'] === w && 'selected'}>${t}</option>`)}</select></div></div>
@@ -122,7 +123,7 @@ export const gebucht = (termine: Anfrage[]): Html => (termine.length
 export const alleTermine = (z: Zustand): Anfrage[] => z.anfragen.filter((a) => a.termin && a.video !== 'fertig' && a.status !== 'erledigt').sort((a, b) => a.termin!.localeCompare(b.termin!));
 
 export function termine(z: Zustand, heute: string, f: Fehler[]): Html {
-  const frei = freieTage(z.anfragen, heute, z.zeiten, 5).reduce((n, t) => n + t.frei.length, 0);
+  const frei = freieTage(belegt(z), heute, z.zeiten, 5).reduce((n, t) => n + t.frei.length, 0);
   const wahl = (name: string, wert: string, text: string, an: boolean) => html`<div class="kern-form-check"><input class="kern-form-check__checkbox" type="checkbox" name="${name}" id="${name}-${wert}" value="${wert}" ${an && new Html('checked')}><label class="kern-label" for="${name}-${wert}">${text}</label></div>`;
   return html`${zuEinstellungen}${kopf('Terminzeiten', `Bürger können in den nächsten fünf Öffnungstagen ${frei} freie Termine buchen.`)}
     <section><h2 class="kern-heading-medium">Zeiten festlegen</h2>${f.length > 0 && hinweis('danger', 'Zeiten nicht gespeichert', f[0]!.text, 'fehlerliste')}

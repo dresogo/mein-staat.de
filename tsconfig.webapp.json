@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "rewriteRelativeImportExtensions": true, "rootDir": ".", "outDir": "webapp/dist", "types": [] },
+  "include": [], "files": ["webapp/browser.ts"]
+}

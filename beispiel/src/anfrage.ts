@@ -1,6 +1,6 @@
 // Fragen ans Amt mit Terminvergabe. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
 import { alsDatum, istFeiertag, plusTage } from './zuschuss.ts';
-import { freieTage, standardZeiten, type Zeiten } from './termine.ts';
+import { freieTage, standardZeiten, type Belegt, type Zeiten } from './termine.ts';
 
 export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Hundesteuer', 'Verein und Veranstaltung', 'Etwas anderes'];
 export const ICH = 'Kim Beispiel';
@@ -75,7 +75,7 @@ export const terminText = (t: string): string => {
 };
 
 /** Drei freie Termine an drei verschiedenen Tagen. */
-export const freieTermine = (alle: Anfrage[], heute: string, zeiten: Zeiten = standardZeiten()): string[] =>
+export const freieTermine = (alle: Belegt, heute: string, zeiten: Zeiten = standardZeiten()): string[] =>
   freieTage(alle, heute, zeiten, 3).map((t) => t.frei[0]!);
 
 export type Schritt =
@@ -91,7 +91,7 @@ export type Schritt =
 /** Vom Warteraum bis das Ergebnis aufgeschrieben ist. */
 export const imGespraech = (a: Anfrage) => a.video === 'wartet' || a.video === 'laeuft' || a.video === 'beendet';
 
-export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: string): Anfrage {
+export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: string, amt = BUERO_PERSON): Anfrage {
   const n = structuredClone(a);
   const pruefe = (geht: boolean) => { if (!geht) throw new Error(`Schritt "${s.art}" ist jetzt nicht möglich.`); };
   const nur = (wer: Seite, geht: boolean) => pruefe(seite === wer && geht);
@@ -120,7 +120,7 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
       n.status = 'erledigt'; n.angebot = []; break;
     case 'notieren':
       nur('kommune', !!s.text.trim());
-      n.notizen.push({ wer: BUERO_PERSON, text: s.text, am: heute }); break;
+      n.notizen.push({ wer: amt, text: s.text, am: heute }); break;
     // Hinein kommt nur, wen das Amt aus dem Warteraum hereinlässt.
     case 'warten': nur('buerger', a.video === 'geplant' && a.status !== 'erledigt'); n.video = 'wartet'; break;
     case 'verlassen': nur('buerger', a.video === 'wartet'); n.video = 'geplant'; break;

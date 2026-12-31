@@ -9,10 +9,10 @@ import type { Seite } from './seite.config.ts';
 import { bewerbungsseite } from './webseite/bewerbung.ts';
 import { kritikseite } from './webseite/kritik.ts';
 
-const TYP: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+export const TYP: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 // Nur eigene Dateien, keine Skripte oder Stile im HTML. HTML aus Skripten geht nur durch die Regel „mein-staat“
 // in beispiel/src/html.ts. Gilt für jede Antwort, auch für Fehler.
-const IMMER = {
+export const IMMER = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types mein-staat",
   'strict-transport-security': 'max-age=63072000',
   'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
@@ -22,14 +22,15 @@ const IMMER = {
 const HOECHSTENS = 40_000; // Bytes je Anfrage
 export const ANFRAGEN = { je: 15 * 60_000, formular: 60, merken: 10_000 }; // abgeschickte Formulare je Anschluss
 
-async function lies(anfrage: IncomingMessage): Promise<URLSearchParams | undefined> {
+/** Liest den Text einer Anfrage und bricht ab, sobald er zu lang wird. */
+export async function rumpf(anfrage: IncomingMessage, hoechstens: number): Promise<string | undefined> {
   const teile: Buffer[] = [];
   let laenge = 0;
   for await (const t of anfrage as AsyncIterable<Buffer>) {
-    if ((laenge += t.length) > HOECHSTENS) return undefined;
+    if ((laenge += t.length) > hoechstens) return undefined;
     teile.push(t);
   }
-  return new URLSearchParams(Buffer.concat(teile).toString('utf8'));
+  return Buffer.concat(teile).toString('utf8');
 }
 
 // Hinter einem Proxy auf demselben Rechner steht die echte Adresse am Ende von X-Forwarded-For.
@@ -113,8 +114,9 @@ export function webserver(o: { ordner: string; seite: Seite; fertig: boolean; po
         if (!vonHier(anfrage, o.seite) || !anfrage.headers['content-type']?.startsWith('application/x-www-form-urlencoded')) return text(403, 'Bitte das Formular auf der Webseite benutzen.');
         const wer = anschluss(anfrage);
         if (zuViele(wer)) return text(429, 'Zu viele Versuche. Bitte warten Sie eine Viertelstunde.');
-        const daten = await lies(anfrage);
-        if (!daten) return text(413, 'Der Text ist zu lang.');
+        const roh = await rumpf(anfrage, HOECHSTENS);
+        if (roh === undefined) return text(413, 'Der Text ist zu lang.');
+        const daten = new URLSearchParams(roh);
         const feld = (n: string): string => daten.get(n) ?? '';
         if (feld('kommentar')) return art ? k(200, { schritt: 'fertig' }) : b(200, { schritt: 'fertig' }); // unsichtbares Feld, füllen nur Programme aus
         const status = (a: Ansicht | KritikAnsicht): number => ('fehler' in a && a.fehler ? 422 : 200);

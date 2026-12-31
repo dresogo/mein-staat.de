@@ -1,7 +1,7 @@
 /* Angemeldeter Bereich. Alles gilt nur innerhalb von .konto, der Rahmen kommt aus stil.css. */
 .angemeldet{background:var(--blau);color:#fff}
 .angemeldet .breite{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 32px;padding-block:8px}
-.angemeldet p{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}.angemeldet p:first-child{display:block;line-height:1.35}.angemeldet p:first-child>*{display:block}
+.angemeldet p{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}.angemeldet p:first-child{display:block;line-height:1.35}.angemeldet p:first-child>*{display:block}.angemeldet form{display:flex;gap:0 20px}
 .angemeldet a,.angemeldet button{color:inherit;display:inline-flex;align-items:center;min-height:44px;background:none;border:0;padding:0;font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
 .angemeldet span{font-size:1rem}.angemeldet :focus-visible{outline-color:#fff}
 #schalter{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-inline-end:auto}

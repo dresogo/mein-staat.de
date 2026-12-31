@@ -52,7 +52,9 @@ Am 31. Dezember 2026 ist die Webseite gebaut, aber noch nicht online.
 | Vereinszuschuss | vom Antrag bis zum Nachweis |
 | Eigene Ansichten | Privatperson oder Verein, dazu zwölf Beschäftigte der Kommune |
 
-**Fehlt noch:** echte Anmeldung, Server und Datenbank für echte Vorgänge. Erst damit lassen sich echte Anträge bearbeiten.
+Dieselben Abläufe gibt es auch [als Webapp mit Anmeldung, Server und Datenbank](#webapp-mit-datenbank). Sie läuft bisher nur auf dem eigenen Rechner und nur mit erfundenen Daten.
+
+**Fehlt noch, bevor echte Anträge hineindürfen:** Anmeldung mit BundID oder Ausweis, echte Dateianhänge mit Virenprüfung, Zahlungen, Sicherungen und eine Prüfung durch eine unabhängige Firma.
 
 **Geplant:** weitere Anträge, interne Abläufe der Ämter und echte Videogespräche.
 
@@ -77,6 +79,21 @@ Danach laufen auf deinem Rechner:
 
 Stell als Kim Beispiel eine Frage und beantworte sie danach als Musterstadt. Beide Konten teilen sich den Stand im selben Browser.
 
+### Webapp mit Datenbank
+
+Zusätzlich gebraucht wird [PostgreSQL](https://www.postgresql.org/download/) ab Version 15, auf dem Mac etwa mit `brew install postgresql@18`, unter Ubuntu mit `sudo apt install postgresql`. Einrichten musst du darin nichts.
+
+```sh
+npm run webapp
+```
+
+Beim ersten Start entsteht im Ordner `daten/` eine eigene Datenbank mit erfundenen Vorgängen. Danach läuft die Webapp unter http://localhost:8090. Datenbank und Webapp sind nur von deinem Rechner aus erreichbar.
+
+- **Zugänge:** Benutzernamen und Passwörter stehen in `daten/zugaenge.txt`. Sie werden bei jeder neuen Datenbank ausgewürfelt.
+- **Als Amt anmelden:** Nach dem Passwort fragt die Seite nach einem Code. Er erscheint im Terminal.
+- **Beide Seiten gleichzeitig:** Öffne für das zweite Konto ein privates Fenster oder einen anderen Browser.
+- **Von vorn beginnen:** Webapp mit Strg+C beenden, Ordner `daten/` löschen, neu starten.
+
 ## Mitarbeiten
 
 **Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
@@ -100,13 +117,14 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 - Nur Code, Bilder und Texte beisteuern, die du weitergeben darfst. Du behältst dein Urheberrecht und stellst den Beitrag unter die AGPL-3.0.
 - Keine Wappen, Bundesadler oder andere Hoheitszeichen und keine Zugangsdaten.
 - Bausteine aus Deutschland haben Vorrang, wenn es brauchbare gibt.
-- Vor dem Pull Request `npm test` und `npm run angriffstest` ausführen, bei Änderungen an der Oberfläche auch `npm run klicktest`.
+- Vor dem Pull Request `npm test` und `npm run angriffstest` ausführen, bei Änderungen an der Oberfläche auch `npm run klicktest` und `npm run webapp-klicktest`.
 
 ## Aufbau
 
 | Ort | Inhalt |
 | --- | --- |
 | `beispiel/` | die beiden Beispielkonten |
+| `webapp/` | Anmeldung, Server und Datenbank. Die Abläufe selbst kommen aus `beispiel/src/`. |
 | `webseite/` | Startseite, Impressum, Datenschutz und die Texte der Formulare |
 | `server.ts`, `post.ts` | Webserver und E-Mail-Versand |
 | `bewerbung.ts`, `kritik.ts` | Ablauf und Grenzen der Formulare für Bewerbung, Kritik und Vorschläge an den Staat |
@@ -121,6 +139,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | Datei in `beispiel/src/` | Regelt |
 | --- | --- |
 | `konten.ts` | wer was sieht |
+| `ablauf.ts` | was jeder Klick und jedes Formular bewirkt, im Beispiel und in der Webapp |
 | `wegweiser.ts` | Anliegen, Suche, erlaubte Links |
 | `anfrage.ts` | Fragen und Nachrichten |
 | `termine.ts` | freie Termine |
@@ -133,6 +152,21 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 </details>
 
 <details>
+<summary>Wie die Webapp aufgebaut ist</summary>
+
+| Datei in `webapp/` | Aufgabe |
+| --- | --- |
+| `start.ts`, `postgres.ts` | startet die Datenbank und danach den Server |
+| `server.ts` | prüft Herkunft, Anmeldung und Form jeder Eingabe |
+| `anmeldung.ts` | Passwörter, Codes, Sitzungen und Sperre nach Fehlversuchen |
+| `vorgaenge.ts` | lädt nur, was das Konto sehen darf, und speichert Änderungen |
+| `datenbank/001-anfang.sql` | Tabellen und Rechte. Die Datenbank prüft jeden Zugriff noch einmal selbst. |
+| `browser.ts` | zeigt an, was der Server schickt |
+| `beispieldaten.ts` | erfundene Personen und Vorgänge für den ersten Start |
+
+</details>
+
+<details>
 <summary>Alle Befehle</summary>
 
 | Befehl | Was passiert |
@@ -141,9 +175,11 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `npm run bauen` | baut die Seite nach `dist/`, auch wenn Angaben fehlen |
 | `npm run veroeffentlichen` | baut nur, wenn alle Angaben in `seite.config.ts` stehen |
 | `npm start` | startet den Webserver mit echtem E-Mail-Versand |
-| `npm test` | prüft Typen, Links, die Regeln der Beispielkonten und die Bewerbung |
+| `npm run webapp` | startet die Webapp mit Datenbank auf dem eigenen Rechner |
+| `npm test` | prüft Typen, Links, die Regeln der Beispielkonten, die Bewerbung und die Webapp (dieser Teil braucht PostgreSQL) |
 | `npm run angriffstest` | probiert bekannte Angriffe auf dem eigenen Rechner aus |
 | `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
+| `npm run webapp-klicktest` | dasselbe für die Webapp (braucht Playwright und PostgreSQL) |
 
 </details>
 

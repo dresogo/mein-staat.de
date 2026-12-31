@@ -1,0 +1,206 @@
+// Der Server der Webapp. Er prüft jeden Aufruf neu: Herkunft, Anmeldung, Form der Eingaben und danach in vorgaenge.ts die Rechte.
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { readFileSync, readdirSync } from 'node:fs';
+import { extname, join, relative, sep } from 'node:path';
+import { EIGENE, alsListe, type Eingang } from '../beispiel/src/ablauf.ts';
+import { html, Html } from '../beispiel/src/html.ts';
+import { BETRIEB, istFuer, kontoArt, leseWechsel } from '../beispiel/src/konten.ts';
+import { bereich, menue, schalter, seite } from '../beispiel/src/seiten.ts';
+import { tagText } from '../beispiel/src/zuschuss.ts';
+import { IMMER, TYP, anschluss, netz, rumpf } from '../server.ts';
+import type { Ansicht } from './ansicht.ts';
+import { Anmeldung, type Melder, type Wer } from './anmeldung.ts';
+import type { Datenbank } from './datenbank.ts';
+import { anmeldeseite, codeseite, huelle, kontoseite } from './seiten.ts';
+import { bearbeite, type Eingabe } from './vorgaenge.ts';
+
+BETRIEB.echt = true;
+// Anders als die Webseite muss die Webapp ihren eigenen Server aufrufen dürfen, sonst niemanden.
+const KOPF = { ...IMMER, 'content-security-policy': `${IMMER['content-security-policy']}; connect-src 'self'` };
+const HOECHSTENS = { formular: 4_000, app: 100_000, feld: 5_000, felder: 100, anlagen: 50 };
+export const ANFRAGEN = { je: 60_000, sitzung: 240, anschluss: 1_200 };
+const VERGEBLICH = 20; // so viele fremde Aktenzeichen je Sitzung, dann gibt es einen Alarm
+const VORGANG = /^(fr|vf|mm|an)-\d{3,12}$/;
+const GRUND = { falsch: 'Benutzername, Passwort oder Code stimmen nicht.', gesperrt: 'Zu viele Versuche oder zu lange gewartet. Bitte melden Sie sich in 15 Minuten noch einmal an.', voll: 'Gerade melden sich sehr viele an. Bitte versuchen Sie es gleich noch einmal.' };
+
+/* ---------- Eingaben ---------- */
+class Ungueltig extends Error {}
+const satz = (t: unknown, laenge: number): string => {
+  if (typeof t !== 'string' || t.length > laenge) throw new Ungueltig();
+  return t.replaceAll('\0', '').toWellFormed(); // beides nimmt die Datenbank nicht an
+};
+const liste = (x: unknown, anzahl: number, laenge: number): string[] => {
+  if (!Array.isArray(x) || x.length > anzahl) throw new Ungueltig();
+  return [...new Set(x.map((t) => satz(t, laenge)))];
+};
+/** Baut die Eingabe Feld für Feld neu auf. Unbekanntes fällt weg, Falsches führt zu einem Fehler. */
+export function leseEingabe(roh: string): Eingabe & { still: boolean } {
+  let d: Record<string, unknown>;
+  try { d = JSON.parse(roh) as Record<string, unknown>; } catch { throw new Ungueltig(); }
+  if (!d || typeof d !== 'object' || !d['felder'] || typeof d['felder'] !== 'object') throw new Ungueltig();
+  const felder = Object.entries(d['felder']);
+  if (felder.length > HOECHSTENS.felder || felder.some(([k]) => !/^[a-z][a-z0-9-]{0,60}$/.test(k))) throw new Ungueltig();
+  const e: Eingabe & { still: boolean } = {
+    wo: satz(d['wo'], 80), fuer: d['fuer'] === 'verein' ? 'verein' : 'ich', sichtbar: d['sichtbar'] === true, still: d['still'] === true,
+    felder: Object.fromEntries(felder.map(([k, w]) => [k, satz(w, HOECHSTENS.feld)])), anlagen: liste(d['anlagen'], HOECHSTENS.anlagen, 120),
+  };
+  const t = d['tun'] as Record<string, unknown> | undefined;
+  if (t === undefined) return e;
+  if (!t || typeof t !== 'object') throw new Ungueltig();
+  const tun: Eingang = {};
+  for (const k of ['was', 'wert', 'formular'] as const) if (t[k] !== undefined) tun[k] = satz(t[k], 200);
+  for (const k of ['tage', 'uhr'] as const) if (t[k] !== undefined) tun[k] = liste(t[k], 20, 10);
+  return { ...e, tun };
+}
+
+/* ---------- Bremse und Reihenfolge ---------- */
+const bremse = (art: 'sitzung' | 'anschluss') => {
+  let gezaehlt = new Map<string, number>(); let seit = 0;
+  return (wer: string): boolean => {
+    if (Date.now() - seit > ANFRAGEN.je || gezaehlt.size > 10_000) { gezaehlt = new Map(); seit = Date.now(); }
+    const n = (gezaehlt.get(wer) ?? 0) + 1; gezaehlt.set(wer, n);
+    return n > ANFRAGEN[art];
+  };
+};
+/** Aufrufe derselben Sitzung laufen nacheinander. Sonst ließe sich eine Bestätigung mit dem Ausweis zweimal verbrauchen. */
+function reihe() {
+  const letzte = new Map<string, Promise<unknown>>();
+  return async <T>(wer: string, tun: () => Promise<T>): Promise<T> => {
+    const p = (letzte.get(wer) ?? Promise.resolve()).then(tun, tun);
+    letzte.set(wer, p);
+    try { return await p; } finally { if (letzte.get(wer) === p) letzte.delete(wer); }
+  };
+}
+
+/** Alle Dateien, die der Browser holen darf. Nur sie werden einmal beim Start gelesen. */
+export function dateien(wurzel: string): Map<string, Buffer> {
+  const kern = join(wurzel, 'node_modules/@kern-ux/native/dist');
+  const skripte = join(wurzel, 'webapp/dist');
+  return new Map<string, Buffer>([
+    ...['stil.css', 'symbol.svg', 'kern/fira-sans.css'].map((d): [string, Buffer] => [`/${d}`, readFileSync(join(wurzel, 'webseite', d))]),
+    ['/konto.css', readFileSync(join(wurzel, 'beispiel/konto.css'))], ['/kern/kern.min.css', readFileSync(join(kern, 'kern.min.css'))],
+    ...['Regular', 'Medium', 'SemiBold', 'Bold'].map((s): [string, Buffer] => [`/kern/FiraSans-${s}.woff2`, readFileSync(join(kern, `fonts/fira-sans/FiraSans-${s}.woff2`))]),
+    ...readdirSync(skripte, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith('.js')).map((d): [string, Buffer] => { const p = join(d.parentPath, d.name); return [`/skript/${relative(skripte, p).split(sep).join('/')}`, readFileSync(p)]; }),
+  ]);
+}
+
+/** `adressen`: unter welchen Adressen die Webapp erreichbar ist, etwa http://localhost:8090. Jede andere lehnt sie ab. */
+export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder }): Server {
+  const anmeldung = new Anmeldung(o.db.tor, o.melder);
+  setInterval(() => { anmeldung.aufraeumen().catch(() => {}); }, 60_000).unref();
+  const sicher = o.adressen.every((a) => a.startsWith('https:'));
+  const hosts = new Set(o.adressen.map((a) => new URL(a).host));
+  const COOKIE = sicher ? '__Host-sitzung' : 'sitzung';
+  const cookie = (w: string) => `${COOKIE}=${w}; Path=/; HttpOnly; SameSite=Strict${sicher ? '; Secure' : ''}`;
+  const schluesselVon = (a: IncomingMessage): string => a.headers.cookie?.split(/; */).find((x) => x.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
+  // Ohne Proxy zählt nur die echte Verbindung, den Kopf X-Forwarded-For kann jeder erfinden.
+  const woher = (a: IncomingMessage) => (sicher ? anschluss(a) : netz(a.socket.remoteAddress ?? ''));
+  const [zuVieleSitzung, zuVieleAnschluss] = [bremse('sitzung'), bremse('anschluss')];
+  const nacheinander = reihe();
+
+  /* Lesende Zugriffe der Ämter stehen im Protokoll, derselbe Vorgang höchstens alle zehn Minuten. */
+  let gelesen = new Map<string, number>();
+  let vergeblich = new Map<string, number>();
+  setInterval(() => { gelesen = new Map(); vergeblich = new Map(); }, 10 * 60_000).unref();
+  async function protokolliere(w: Wer, wo: string, vorgang: string | undefined): Promise<void> {
+    if (!VORGANG.test(wo) || (vorgang && !w.rolle)) return;
+    const wer = `${w.sitzung.toString('hex')} ${wo} ${!vorgang}`;
+    if (gelesen.has(wer)) return;
+    gelesen.set(wer, 1);
+    await o.db.tor`insert into protokoll (konto, was, vorgang) values (${w.konto}, ${vorgang ? 'Gelesen' : 'Zugriff verweigert'}, ${wo})`;
+    if (vorgang) return;
+    const n = (vergeblich.get(String(w.konto)) ?? 0) + 1; vergeblich.set(String(w.konto), n);
+    if (n === VERGEBLICH) o.melder.alarm(`Konto ${w.konto} hat ${n} Vorgänge aufgerufen, die ihm nicht gehören.`);
+  }
+
+  async function app(w: Wer, e: Eingabe & { still: boolean }): Promise<Ansicht> {
+    const s = kontoArt(w.rolle);
+    const { als, ziel } = leseWechsel(e.wo, s);
+    e.wo = ziel;
+    if (s === 'buerger' && als && istFuer(als) && als !== e.fuer) { // für wen: vorher angefangene Eingaben und Bestätigungen gelten nicht für den anderen
+      e.fuer = als; for (const i of EIGENE[s]) delete e.felder[i];
+      e.anlagen = e.anlagen.filter((x) => x.startsWith('neu:'));
+      if (w.nachweis.length) await anmeldung.setzeNachweis(w, []);
+      w.nachweis = [];
+    }
+    const kopie = e.tun?.was === 'kopieren';
+    if (kopie) delete e.tun;
+    const { z, antwort, vorgang } = await bearbeite(o.db.app, w, e);
+    if (JSON.stringify(z.nachweis) !== JSON.stringify(w.nachweis)) await anmeldung.setzeNachweis(w, z.nachweis);
+    if (!antwort.gehe) await protokolliere(w, e.wo, vorgang);
+    const hier = bereich(e.wo, s);
+    const { fehler, ...rest } = antwort;
+    return {
+      ...rest, wo: e.wo, fuer: z.fuer, felder: z.felder, anlagen: z.anlagen, ...(fehler ? { fehler: true } : {}), ...(kopie ? { kopie: alsListe(z), still: true } : {}),
+      menue: html`${menue(z, s).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`)}`.text,
+      schalter: schalter(z, s, e.wo).text,
+      inhalt: (e.wo === 'konto' ? kontoseite(w, await anmeldung.uebersicht(w)) : seite(z, s, e.wo, fehler ?? [], tagText(new Date()))).text,
+    };
+  }
+
+  const server = createServer({ headersTimeout: 10_000, requestTimeout: 20_000, keepAliveTimeout: 5_000, connectionsCheckingInterval: 5_000, maxHeaderSize: 16_384 }, (anfrage, antwort) => {
+    const sende = (status: number, inhalt: string | Buffer, kopf: Record<string, string>): void => { antwort.writeHead(status, { ...KOPF, 'cache-control': 'no-store', ...kopf }).end(anfrage.method === 'HEAD' ? undefined : inhalt); };
+    const text = (status: number, t: string): void => sende(status, t, { 'content-type': 'text/plain; charset=utf-8', ...(status === 413 ? { connection: 'close' } : {}) });
+    const zeige = (status: number, t: string, kopf: Record<string, string> = {}): void => sende(status, t, { 'content-type': TYP['.html']!, ...kopf });
+    const zurStartseite = (kopf: Record<string, string>): void => sende(303, '', { location: '/', ...kopf });
+    const abgemeldet = { 'set-cookie': `${cookie('')}; Max-Age=0`, 'clear-site-data': '"cache", "storage"' };
+
+    (async () => {
+      // Eine fremde Domain, die auf diesen Rechner zeigt, bekommt nichts (DNS-Rebinding).
+      if (!hosts.has(anfrage.headers.host ?? '')) return text(421, 'Unbekannte Adresse');
+      if (zuVieleAnschluss(woher(anfrage))) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
+      const pfad = (anfrage.url ?? '').split('?')[0]!;
+      const schluessel = schluesselVon(anfrage);
+
+      if (anfrage.method === 'GET' || anfrage.method === 'HEAD') {
+        const datei = o.dateien.get(pfad);
+        if (datei) return sende(200, datei, { 'content-type': TYP[extname(pfad)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+        if (pfad !== '/') return text(404, 'Nicht gefunden');
+        const w = await anmeldung.wer(schluessel, true);
+        return zeige(200, w === 'code' ? codeseite() : w ? huelle(w) : anmeldeseite());
+      }
+      if (anfrage.method !== 'POST') return text(405, 'Nicht erlaubt');
+      // Nur die eigene Seite darf etwas auslösen. Browser schicken Origin bei jedem POST mit.
+      const site = anfrage.headers['sec-fetch-site'];
+      if (!o.adressen.includes(anfrage.headers.origin ?? '') || (site !== undefined && site !== 'same-origin') || new URL(anfrage.headers.origin!).host !== anfrage.headers.host) return text(403, 'Bitte die Webapp selbst benutzen.');
+      const typ = anfrage.headers['content-type'] ?? '';
+
+      if (pfad === '/app' || pfad === '/wach') {
+        if (!/^application\/json\b/.test(typ)) return text(415, 'Falsches Format');
+        const roh = await rumpf(anfrage, HOECHSTENS.app);
+        if (roh === undefined) return text(413, 'Das ist zu viel Text auf einmal.');
+        if (pfad === '/wach') return await anmeldung.wer(schluessel, !/^\{"still":false\}$/.test(roh)) instanceof Object ? sende(204, '', {}) : text(401, 'Bitte melden Sie sich an.');
+        if (zuVieleSitzung(schluessel)) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
+        let e: ReturnType<typeof leseEingabe>;
+        try { e = leseEingabe(roh); } catch (f) { if (!(f instanceof Ungueltig)) throw f; return text(400, 'Eine Eingabe ist zu lang oder hat ein falsches Format.'); }
+        const a = await nacheinander(schluessel, async () => { const w = await anmeldung.wer(schluessel, e.still); return w instanceof Object ? app(w, e) : undefined; });
+        return a ? sende(200, JSON.stringify(a), { 'content-type': 'application/json' }) : text(401, 'Bitte melden Sie sich an.');
+      }
+
+      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden'].includes(pfad)) return text(404, 'Nicht gefunden');
+      if (!typ.startsWith('application/x-www-form-urlencoded')) return text(415, 'Falsches Format');
+      const roh = await rumpf(anfrage, HOECHSTENS.formular);
+      if (roh === undefined) return text(413, 'Die Eingabe ist zu lang.');
+      const daten = new URLSearchParams(roh);
+      const feld = (n: string): string => daten.get(n) ?? '';
+      if (pfad === '/abmelden' || pfad === '/ueberall-abmelden') {
+        const w = pfad === '/ueberall-abmelden' ? await anmeldung.wer(schluessel) : undefined;
+        if (w instanceof Object) await anmeldung.ueberallAbmelden(w); else await anmeldung.abmelden(schluessel);
+        return zurStartseite(abgemeldet);
+      }
+      const a = pfad === '/code' ? await anmeldung.code(schluessel, feld('code')) : await anmeldung.anmelden(feld('kennung'), feld('passwort'), woher(anfrage));
+      if ('grund' in a) {
+        const status = a.grund === 'falsch' ? 401 : a.grund === 'gesperrt' ? 429 : 503;
+        return zeige(status, pfad === '/code' && a.grund === 'falsch' ? codeseite(GRUND.falsch) : anmeldeseite(GRUND[a.grund]));
+      }
+      if (pfad === '/anmelden' && schluessel) await anmeldung.abmelden(schluessel); // die alte Sitzung dieses Browsers endet
+      return zurStartseite({ 'set-cookie': cookie(a.schluessel) });
+    })().catch((f: unknown) => {
+      // Nur der Fehlercode. Meldungen der Datenbank können Eingaben enthalten.
+      console.error('Aufruf fehlgeschlagen:', (f as { code?: string } | null)?.code ?? (f instanceof Error ? f.name : 'unbekannter Fehler'));
+      if (!antwort.headersSent) text(500, 'Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.'); else antwort.destroy();
+    });
+  });
+  server.maxConnections = 500;
+  return server;
+}

@@ -8,10 +8,14 @@ import { LEISTUNGEN, type Auftrag, type Leistungsamt } from './leistung.ts';
 export type Fuer = 'ich' | 'verein';
 export type Amtsrolle = 'buero' | 'foerderung' | 'leitung' | 'kasse' | Fachamt | Leistungsamt | 'beteiligung' | 'betreuung';
 export type Fachamt = 'tiefbau' | 'bauhof' | 'gruen' | 'stadtwerke';
-export type Konto = { seite: 'buerger'; fuer: Fuer } | { seite: 'kommune'; rolle: Amtsrolle };
+export type Konto = { seite: 'buerger'; fuer: Fuer; wer?: string } | { seite: 'kommune'; rolle: Amtsrolle };
 
 /** Wem ein Vorgang gehört. Der Verein ist nicht dasselbe wie die Person, die für ihn handelt. */
 export const INHABER: Record<Fuer, string> = { ich: ICH, verein: EIGENER_VEREIN };
+export const kontoArt = (rolle?: Amtsrolle): Seite => (rolle ? 'kommune' : 'buerger');
+/** `echt` setzt nur der Server in webapp/. Dann gibt es keine Knöpfe, die ohne Anmeldung in ein anderes Konto führen. */
+export const BETRIEB = { echt: false };
+const gehoert = (wem: string, k: Konto): boolean => { const wer = k.seite === 'buerger' ? k.wer ?? INHABER[k.fuer] : ''; return !!wer && wem === wer; };
 
 type Bereich = 'start' | 'vorgaenge' | 'haushalt' | 'einstellungen' | 'termine' | 'anliegen' | 'seite' | 'befragung';
 interface Amt { name: string; stelle: string; menue: [Bereich, string][]; weitere?: Bereich[]; sieht: string }
@@ -40,11 +44,11 @@ export const istFuer = (t: string): t is Fuer => Object.hasOwn(INHABER, t);
 export const darfBereich = (r: Amtsrolle, b: string): boolean => ROLLEN[r].menue.some(([ziel]) => ziel === b) || !!ROLLEN[r].weitere?.some((x) => x === b);
 
 export const siehtAnfrage = (a: Anfrage, k: Konto): boolean =>
-  (k.seite === 'buerger' ? a.wer === INHABER[k.fuer] : k.rolle === 'buero');
+  (k.seite === 'buerger' ? gehoert(a.wer, k) : k.rolle === 'buero');
 
 const FUER_KASSE: Status[] = ['bewilligt', 'ausgezahlt', 'nachweis', 'abgeschlossen'];
 export function siehtAntrag(a: Antrag, k: Konto): boolean {
-  if (k.seite === 'buerger') return a.verein === INHABER[k.fuer];
+  if (k.seite === 'buerger') return gehoert(a.verein, k);
   if (k.rolle === 'kasse') return FUER_KASSE.includes(a.status);
   return k.rolle === 'foerderung' || k.rolle === 'leitung';
 }
@@ -53,10 +57,10 @@ export const FACHAMT_ZU: Record<Stelle, Fachamt> = { Tiefbauamt: 'tiefbau', Bauh
 export const istFachamt = (r: Amtsrolle): r is Fachamt => (Object.values(FACHAMT_ZU) as string[]).includes(r);
 /** Den ganzen Vorgang sehen nur, wer gemeldet hat, und das zuständige Amt. Alle anderen bekommen höchstens die veröffentlichte Fassung aus oeffentlich(). */
 export const siehtMeldung = (m: Mangel, k: Konto): boolean =>
-  (k.seite === 'buerger' ? m.wer === INHABER[k.fuer] : k.rolle === FACHAMT_ZU[m.stelle]);
+  (k.seite === 'buerger' ? gehoert(m.wer, k) : k.rolle === FACHAMT_ZU[m.stelle]);
 
 export const siehtAuftrag = (a: Auftrag, k: Konto): boolean =>
-  (k.seite === 'buerger' ? a.wer === INHABER[k.fuer] : LEISTUNGEN[a.leistung].amt === k.rolle);
+  (k.seite === 'buerger' ? gehoert(a.wer, k) : LEISTUNGEN[a.leistung].amt === k.rolle);
 
 /** In welcher Rolle ein Konto an einem Zuschuss mitarbeitet. Ohne Rolle ist kein Schritt möglich. */
 export function rolleImAntrag(k: Konto): Rolle | undefined {

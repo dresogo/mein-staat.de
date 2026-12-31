@@ -44,14 +44,14 @@ export function antragNeu(z: Zustand, wo: string, f: Fehler[], heute: string): H
   const fund = id === 'anspruch' ? z.funde.find((x) => x.id === rest && x.stand === 'da') : undefined;
   if (id === 'anspruch' && !fund) return nichtGefunden();
   if (z.fuer !== 'ich') return nurPrivat(wo, l.titel);
-  const sperre = gesperrt(id, ICH, z.auftraege, heute, fund?.id);
+  const sperre = gesperrt(id, z.inhaber.ich, z.auftraege, heute, fund?.id);
   const zurueck = html`<p><a class="kern-link" href="#${id === 'urkunde' && rest !== '0' && rest ? ['', 'a-urkunde-ehe', 'a-urkunde-sterbe'][Number(rest)] ?? 'a-urkunde' : SEITE[id]}">Zurück</a></p>`;
   const anfang = html`${zurueck}${kopf(l.titel, l.text)}`;
   if (sperre) return html`${anfang}${hinweis('info', 'Gerade nicht möglich', sperre)}<div class="knoepfe">${link('Meine Vorgänge ansehen', 'vorgaenge', 'secondary')}</div>`;
   if (l.ausweis && !bestaetigt(z, id)) return html`${anfang}<div class="schmal">${ausweisBox(z, id)}</div>`;
   return html`${anfang}<div class="schmal">
     ${fund && html`<dl class="kern-description-list">${paar('Sache', fund.was)}${paar('Gefunden', `${datum(fund.am)}, ${fund.ort}`)}</dl>`}
-    ${l.ausweis && hinweis('success', 'Mit dem Ausweis bestätigt', html`${ausweisDaten(id)}<p class="kern-body">Die Bestätigung gilt nur für diesen Antrag.</p>`)}
+    ${l.ausweis && hinweis('success', 'Mit dem Ausweis bestätigt', html`${ausweisDaten(z, id)}<p class="kern-body">Die Bestätigung gilt nur für diesen Antrag.</p>`)}
     ${fehlerliste(f)}<form id="leistung" novalidate class="formular">${l.fragen.map((q) => frage(z, f, id, q, heute))}
       ${l.unterlagen.length > 0 && html`<fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Unterlagen</legend><div class="kern-fieldset__body"><p class="kern-body">Hier hängen Sie nur Beispieldateien an. Fehlt etwas, fragt das Amt nach.</p>${unterlagen(z, `antrag-${id}`, l.unterlagen)}</div></fieldset>`}
       ${l.neben && html`<p class="neben">${l.neben}</p>`}
