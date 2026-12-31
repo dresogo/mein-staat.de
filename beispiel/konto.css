@@ -43,6 +43,10 @@ section{gap:16px}.schmal{display:grid;gap:36px;max-width:46rem}
 .nachrichten{gap:12px}.nachrichten li{background:var(--blass);padding:14px 18px;border-radius:8px;max-width:38rem;overflow-wrap:anywhere}.nachrichten .eigene{justify-self:end;background:none;border:1px solid var(--linie)}
 .termine{gap:12px;justify-items:start}
 .feld-blau a:not(.kern-btn){color:#fff}
+.suche{display:grid;gap:8px;max-width:40rem}.suche>div{display:flex;gap:12px;flex-wrap:wrap}.suche input{flex:1 1 14rem;width:auto}.feld-blau .suche label{color:#fff}.feld-blau .suche .kern-btn{flex:1 1 auto}
+.auswahl small{flex:0 1 16rem}.hell{color:#fff;font-size:1rem}
+.tage{display:grid;gap:28px;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr))}.tage ul,.reihe{display:flex;flex-wrap:wrap;gap:12px;list-style:none;padding:0}.reihe{gap:12px 28px}
+.zuordnen{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;flex:1 1 22rem;justify-content:flex-end}.zuordnen .kern-form-input__select-wrapper{flex:0 1 16rem}
 @media(max-width:860px){.spalten{grid-template-columns:minmax(0,1fr)}.stationen{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}.stationen li,.stationen li:first-child,.stationen li:last-child{border-radius:4px}}
-@media(max-width:600px){.nebeneinander,.zahlen{grid-template-columns:minmax(0,1fr)}.stationen{grid-template-columns:repeat(2,minmax(0,1fr))}.stationen li{padding:8px 10px}.aufgabe{padding:16px}.liste thead{display:none}.liste tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px 0;border-top:1px solid var(--linie);align-items:center}.liste td,.liste tr.kern-table__row>*{border:0!important;padding:0!important;box-shadow:none!important}.liste td:first-child{grid-column:1/-1}}
+@media(max-width:600px){.zuordnen{justify-content:flex-start}.nebeneinander,.zahlen{grid-template-columns:minmax(0,1fr)}.stationen{grid-template-columns:repeat(2,minmax(0,1fr))}.stationen li{padding:8px 10px}.aufgabe{padding:16px}.liste thead{display:none}.liste tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px 0;border-top:1px solid var(--linie);align-items:center}.liste td,.liste tr.kern-table__row>*{border:0!important;padding:0!important;box-shadow:none!important}.liste td:first-child{grid-column:1/-1}}
 }

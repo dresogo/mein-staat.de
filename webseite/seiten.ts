@@ -33,7 +33,7 @@ ${fertig ? `<link rel="canonical" href="${sicher(adresse)}">` : '<meta name="rob
 <a class="marke" href="index.html"><span>${sicher(s.name)}<small>nicht offiziell</small></span></a>
 ${o.konto ? `<nav id="kontomenue" aria-label="Menü im Beispielkonto">${o.konto.menue.map(([ziel, name]) => `<a href="#${ziel}">${name}</a>`).join('')}</nav>` : `<nav aria-label="Hauptmenü"><a href="${start}#beispiele">Beispiele</a><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="vorschlag">Vorschläge</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a></nav>`}
 </header>${o.konto ? `
-<section class="angemeldet" aria-label="Beispielkonto"><div class="breite"><p><b>Angemeldet als ${o.konto.wer}</b><span>Beispielkonto, alles darin ist erfunden</span></p>
+<section class="angemeldet" aria-label="Beispielkonto"><div class="breite"><p><b>Angemeldet als ${o.konto.wer}</b><span>Beispielkonto, Vorgänge sind erfunden</span></p>
 <p><a href="${o.konto.andere[0]}">${o.konto.andere[1]}</a><button type="button" data-tun="neustart">Von vorn beginnen</button><a href="index.html">Beispiel verlassen</a></p></div></section>` : ''}
 <main id="inhalt">
 ${o.inhalt}
@@ -56,7 +56,7 @@ export const beispielBuerger = konto('beispiel-buerger.html', 'buerger', 'Beispi
   wer: 'Kim Beispiel', menue: [['start', 'Übersicht'], ['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge']], andere: ['beispiel-kommune.html', 'Als Kommune ansehen'],
 });
 export const beispielKommune = konto('beispiel-kommune.html', 'kommune', 'Beispiel: angemeldet als Kommune', 'So sieht es aus, wenn eine Kommune angemeldet ist. Alle Daten sind erfunden.', {
-  wer: 'Stadt Musterstadt', menue: [['start', 'Heute'], ['vorgaenge', 'Vorgänge'], ['haushalt', 'Haushalt']], andere: ['beispiel-buerger.html', 'Als Bürger ansehen'],
+  wer: 'Stadt Musterstadt', menue: [['start', 'Heute'], ['vorgaenge', 'Vorgänge'], ['termine', 'Termine'], ['anliegen', 'Anliegen'], ['haushalt', 'Haushalt']], andere: ['beispiel-buerger.html', 'Als Bürger ansehen'],
 });
 
 // Wer, was, und in welcher Beispielansicht man es sieht
@@ -111,15 +111,15 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 <section class="breite geteilt" id="idee" aria-labelledby="idee-titel">
 <h2 class="kern-heading-large" id="idee-titel">Worum es geht</h2>
 <div class="gross">
-<p>Wer als Verein einen Zuschuss der Gemeinde will, füllt mancherorts ein PDF aus und schickt es per Post, Fax oder E-Mail zurück. Danach heißt es warten. Fehlt eine Unterlage, beginnt der Schriftwechsel.</p>
-<p>Auf dieser Plattform soll der ganze Vorgang an einem Ort liegen. Der Verein sieht, wer gerade dran ist, und das Amt fragt direkt im Antrag nach. Auch der Bescheid kommt dort an.</p>
+<p>Die meisten kommen wegen weniger Dinge zum Amt: Auto, Ausweis, Führungszeugnis, Umzug. Oft ist schon unklar, wer zuständig ist und was man mitbringen muss.</p>
+<p>Damit fängt diese Plattform an. Ein Wegweiser nennt Unterlagen, Zuständigkeit und den amtlichen Onlinedienst, wenn es einen gibt. Fragen, Termine und Anträge liegen am selben Ort. Beide Seiten sehen, wer gerade dran ist, und das Amt pflegt die Auskünfte selbst.</p>
 </div>
 </section>
 
 <section class="breite zwei" id="beispiele" aria-labelledby="seiten">
 <h2 class="kern-heading-large" id="seiten">Zwei Seiten, ein Vorgang</h2>
-${ansicht('Als Bürger', 'Kim Beispiel ist angemeldet, stellt dem Bürgerbüro eine Frage, bucht einen Termin und beantragt einen Zuschuss für den Sportverein.', 'buerger', 'Übersicht von Kim Beispiel: Zu tun ist die Wahl eines Termins für den Ausweis, darunter stehen die eigenen Vorgänge.', 'Als Bürger ansehen')}
-${ansicht('Als Kommune', 'Musterstadt ist angemeldet, beantwortet Fragen, bietet Termine an, prüft Anträge und behält die Fördermittel im Blick.', 'kommune', 'Übersicht von Musterstadt: Fragen und Anträge, die auf die Verwaltung warten.', 'Als Kommune ansehen')}
+${ansicht('Als Bürger', 'Kim Beispiel ist angemeldet, sucht ein Anliegen, sieht die nötigen Unterlagen, bucht einen Termin und stellt dem Bürgerbüro eine Frage.', 'buerger', 'Übersicht von Kim Beispiel: Zu tun ist die Wahl eines Termins für den Ausweis, darunter stehen die eigenen Vorgänge, daneben die Suche nach einem Anliegen.', 'Als Bürger ansehen')}
+${ansicht('Als Kommune', 'Musterstadt ist angemeldet, beantwortet Fragen, legt Terminzeiten fest, pflegt den Wegweiser und sieht, wonach Bürger vergeblich suchen.', 'kommune', 'Übersicht von Musterstadt: Fragen und Anträge, die auf die Verwaltung warten.', 'Als Kommune ansehen')}
 </section>
 
 <section class="flaeche" id="ablauf" aria-labelledby="ablauf-titel"><div class="breite geteilt">
@@ -138,9 +138,9 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <h2 class="kern-heading-large" id="stand-titel">So weit ist das Projekt</h2>
 <p>Stand: ${sicher(s.stand)}. Bisher arbeitet keine Kommune mit der Plattform.</p>
 <ol class="etappen">
-<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen, Termine und den Vereinszuschuss.</p></li>
+<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für elf häufige Anliegen, Fragen, Termine und den Vereinszuschuss.</p></li>
 <li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
-<li><h3 class="kern-heading-medium">Später geplant</h3><p>Die häufigsten Anliegen zuerst, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
+<li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes Mängel melden und der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
 </ol>
 </section>
 

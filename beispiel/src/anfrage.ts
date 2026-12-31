@@ -1,7 +1,8 @@
 // Fragen ans Amt mit Terminvergabe. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
 import { alsDatum, plusTage } from './zuschuss.ts';
+import { freieTage, standardZeiten, type Zeiten } from './termine.ts';
 
-export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Urkunden', 'Müll und Gebühren', 'Etwas anderes'];
+export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Etwas anderes'];
 export const ICH = 'Kim Beispiel';
 export const BUERO = 'Bürgerbüro Musterstadt'; // Bürger schreiben ans Amt, nicht an einzelne Beschäftigte.
 
@@ -21,6 +22,8 @@ export interface Anfrage {
 export const BAUSTEINE: Record<string, string> = {
   'Ausweis und Pass': 'Sie brauchen ein neues digitales Passfoto. Das können Sie bei uns im Bürgerbüro machen. Bringen Sie bitte Ihren alten Ausweis mit.',
   Umzug: 'Eine Person kann die ganze Familie ummelden, wenn alle gemeinsam umziehen. Bringen Sie bitte alle Ausweise und die Bestätigung des Vermieters mit.',
+  Führungszeugnis: 'Am schnellsten geht es online beim Bundesamt für Justiz. Bei uns im Bürgerbüro geht es auch, bringen Sie dafür bitte Ihren Ausweis mit.',
+  Gewerbe: 'Bringen Sie bitte Ihren Ausweis mit. Für ein Handwerk brauchen wir außerdem die Eintragung in die Handwerksrolle.',
   Urkunden: 'Eine Geburtsurkunde stellt das Standesamt des Geburtsortes aus. War das Musterstadt, bekommen Sie die Urkunde bei uns. Bringen Sie bitte Ihren Ausweis mit.',
   'Müll und Gebühren': 'Bitte schreiben Sie uns noch das Aktenzeichen. Es steht oben auf Ihrem Gebührenbescheid.',
 };
@@ -30,23 +33,15 @@ export const terminText = (t: string): string => {
   return `${alsDatum(tag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}, ${zeit} Uhr`;
 };
 
-/** Drei freie Termine an den nächsten Werktagen. Schon vergebene Zeiten fallen weg. */
-export function freieTermine(alle: Anfrage[], heute: string): string[] {
-  const belegt = new Set(alle.flatMap((a) => [...a.angebot, a.termin ?? '']));
-  const frei: string[] = [];
-  for (let n = 2; frei.length < 3; n++) {
-    const tag = plusTage(heute, n);
-    if ([0, 6].includes(alsDatum(tag).getDay())) continue;
-    const zeit = ['09:20', '11:00', '15:40'].map((u) => `${tag} ${u}`).find((t) => !belegt.has(t));
-    if (zeit) frei.push(zeit);
-  }
-  return frei;
-}
+/** Drei freie Termine an drei verschiedenen Tagen. */
+export const freieTermine = (alle: Anfrage[], heute: string, zeiten: Zeiten = standardZeiten()): string[] =>
+  freieTage(alle, heute, zeiten, 3).map((t) => t.frei[0]!);
 
 export type Schritt =
   | { art: 'schreiben'; text: string }
   | { art: 'antworten'; text: string; angebot: string[] }
   | { art: 'buchen'; termin: string }
+  | { art: 'absagen'; grund: string; angebot: string[] }
   | { art: 'erledigen' };
 
 export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: string): Anfrage {
@@ -64,6 +59,10 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
     case 'buchen':
       nur('buerger', a.status !== 'erledigt' && !a.termin && a.angebot.includes(s.termin));
       n.termin = s.termin; n.angebot = []; break;
+    case 'absagen': // geht von beiden Seiten, danach stehen gleich neue Termine zur Wahl
+      if (!a.termin || a.status === 'erledigt') throw new Error('Es gibt keinen Termin, der sich absagen lässt.');
+      n.nachrichten.push({ von: seite, text: `Termin am ${terminText(a.termin)} abgesagt. ${s.grund}`.trim(), am: heute });
+      delete n.termin; n.angebot = s.angebot; break;
     case 'erledigen':
       nur('buerger', a.status === 'beantwortet');
       n.status = 'erledigt'; n.angebot = []; break;

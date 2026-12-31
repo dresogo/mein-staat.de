@@ -67,6 +67,28 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.goto(url); await p.getByRole('link', { name: 'Als Bürger ansehen' }).first().click(); await h1('Guten Tag'); await pruefe('buerger-start');
     // Frage stellen, als Kommune beantworten, als Bürger den Termin buchen
     await p.locator('#kontomenue').getByText('Anliegen').click(); await h1('Anliegen'); await pruefe('buerger-anliegen');
+    // Suchen ohne Treffer, als Kommune zuordnen und eine Seite anlegen, dann als Bürger finden und Termin buchen
+    await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('Sperrmüll'); await knopf('Suchen');
+    await p.getByRole('heading', { name: 'Nichts gefunden' }).waitFor(); await pruefe('buerger-suche-leer');
+    await p.goto(`${url}beispiel-kommune.html#anliegen`); await h1('Anliegen'); await p.getByText('24 Mal gesucht').waitFor(); await pruefe('kommune-anliegen');
+    await p.locator('[data-wort=nummernschild] select').selectOption('kfz'); await knopf('nummernschild zuordnen'); await p.locator('[data-wort=nummernschild]').waitFor({ state: 'detached' });
+    await p.locator('[data-wort="sperrmüll"] select').selectOption('neu'); await knopf('sperrmüll zuordnen'); await h1('Neue Seite');
+    await p.getByLabel('Link zum Onlinedienst').fill('https://boese.example/'); await knopf('Veröffentlichen');
+    await p.getByText('Bitte 2 Angaben prüfen').waitFor(); await pruefe('kommune-seite-fehler');
+    await p.getByLabel('Link zum Onlinedienst').fill(''); await p.getByLabel('Kurz erklärt').fill('Die Stadt holt <b>zweimal</b> im Jahr ab.'); await knopf('Veröffentlichen');
+    await p.getByText('Alle Suchwörter führen').waitFor();
+    await p.locator('#kontomenue').getByText('Termine').click(); await h1('Termine'); await pruefe('kommune-termine');
+    await p.getByLabel('Montag').uncheck(); await knopf('Zeiten speichern'); await p.getByText('Zeiten gespeichert').waitFor();
+    await p.goto(`${url}beispiel-buerger.html`); await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('nummernschild'); await p.keyboard.press('Enter');
+    await p.getByRole('heading', { name: '1 Treffer' }).waitFor(); await pruefe('buerger-suche');
+    await p.getByRole('link', { name: 'Auto an-' }).click(); await h1('Auto an-'); await pruefe('buerger-seite-auto');
+    await p.goto(`${url}beispiel-buerger.html#a-sperrmuell`); await h1('Sperrmüll'); await p.getByText('<b>zweimal</b>').waitFor();
+    await p.goto(`${url}beispiel-buerger.html#a-ausweis`); await h1('Personalausweis'); await pruefe('buerger-seite');
+    await p.getByRole('link', { name: 'Termin buchen' }).click(); await h1('Termin im'); if (await p.getByText('Montag').count()) beanstande(name, 'Montag trotz Sperre'); await pruefe('buerger-terminwahl');
+    await p.locator('.tage button').first().click(); await p.getByText('Der Termin steht auch').waitFor(); await pruefe('buerger-gebucht');
+    await p.getByText('Termin absagen oder').click(); await knopf('Termin absagen'); await p.getByRole('heading', { name: 'Termin wählen' }).waitFor();
+    await p.locator('.termine button').first().click(); await p.getByText('Der Termin steht auch').waitFor();
+    await p.goto(`${url}beispiel-buerger.html#anliegen`); await knopf('Alle Anliegen zeigen');
     await p.getByRole('link', { name: 'Frage stellen' }).click(); await h1('Frage ans'); await knopf('Frage absenden');
     await p.getByText('Bitte 2 Angaben prüfen').waitFor(); await pruefe('buerger-frage-fehler');
     await p.getByLabel('Thema').selectOption('Umzug'); await p.getByLabel('Ihre Frage').fill('Was muss ich <b>mitbringen</b>?'); await knopf('Frage absenden');
