@@ -1,12 +1,13 @@
 // Öffnet dist/ im Browser, spielt beide Beispielkonten durch und prüft Breite und Barrierefreiheit.
-// Aufruf: node test/klick.cjs [Ordner für Bilder]. Braucht Playwright.
+// Aufruf: node test/klick.cjs [Ordner für Bilder] [Größe]. Braucht Playwright.
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const axe = require('node:fs').readFileSync(require.resolve('axe-core'), 'utf8');
-const bilder = process.argv[2];
-const url = 'http://localhost:8181/';
-const server = spawn(process.execPath, [path.join(__dirname, '../ansehen.ts')], { env: { ...process.env, PORT: '8181' } });
+const [, , bilder, nur] = process.argv; // nur: eine einzelne Größe, etwa „handy“
+const port = String(8181 + ['pc', 'tablet', 'handy', 'dunkel'].indexOf(nur) + 1);
+const url = `http://localhost:${port}/`;
+const server = spawn(process.execPath, [path.join(__dirname, '../ansehen.ts')], { env: { ...process.env, PORT: port } });
 let schlecht = 0;
 const beanstande = (...t) => { schlecht++; console.log(...t); };
 
@@ -14,9 +15,10 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
   await new Promise((r) => server.stdout.once('data', r));
   const b = await chromium.launch();
   // Alle Größen gleichzeitig, das spart Zeit.
-  await Promise.all([['pc', 1280, 860], ['tablet', 820, 1100], ['handy', 360, 780], ['dunkel', 1280, 860]].map(async ([name, width, height]) => {
+  await Promise.all([['pc', 1280, 860], ['tablet', 820, 1100], ['handy', 360, 780], ['dunkel', 1280, 860]].filter(([n]) => !nur || n === nur).map(async ([name, width, height]) => {
     let beanstandeStatus = true; // aus bei absichtlichen Eingabefehlern, sie antworten mit 422
     const p = await b.newPage({ viewport: { width, height }, colorScheme: name === 'dunkel' ? 'dark' : 'light' });
+    p.setDefaultTimeout(10_000);
     p.on('pageerror', (e) => beanstande(name, e.message));
     p.on('console', (m) => m.text().includes('Content Security Policy') && beanstande(name, m.text()));
     p.on('requestfailed', (r) => beanstande(name, r.url()));
@@ -32,7 +34,8 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.goto(url); await pruefe('start');
     await p.getByText('Ist das eine Seite des Staates?').click(); await p.getByText('Dahinter steht eine Privatperson').waitFor();
     await p.getByRole('link', { name: 'Kämmerei zahlt' }).click();
-    await p.getByRole('heading', { name: 'Vereinsförderung im Haushalt' }).waitFor(); await pruefe('kommune-haushalt');
+    await p.getByRole('heading', { name: 'Auszuzahlen' }).waitFor(); await pruefe('kaemmerei-heute');
+    await p.locator('#kontomenue').getByText('Auswertung').click(); await p.getByRole('heading', { name: 'Vereinsförderung im Haushalt' }).waitFor(); await pruefe('kaemmerei-auswertung');
     for (const s of ['impressum', 'datenschutz']) { await p.goto(`${url}${s}.html`); await pruefe(s); }
     await p.goto(url); await p.getByRole('link', { name: 'Jetzt bewerben' }).click();
     await p.getByRole('heading', { name: 'Zur Mitarbeit bewerben' }).waitFor(); await pruefe('bewerbung-1');
@@ -65,22 +68,32 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     const h1 = (t) => p.getByRole('heading', { level: 1, name: t }).waitFor();
     const knopf = (t) => p.getByRole('button', { name: t }).click();
     await p.goto(url); await p.getByRole('link', { name: 'Als Bürger ansehen' }).first().click(); await h1('Guten Tag'); await pruefe('buerger-start');
+    if (await p.locator('.themen li').count() !== 19) beanstande(name, 'Themen fehlen auf der Startseite');
+    await p.getByRole('link', { name: 'Familie', exact: false }).first().click(); await p.getByRole('heading', { name: 'Mehr zu diesem Thema' }).waitFor(); await pruefe('buerger-thema');
+    await p.locator('#kontomenue').getByText('Hilfe').click(); await h1('Hilfe'); await pruefe('buerger-hilfe');
+    // Schalter: Privates und Verein sind getrennt
+    const wechsle = async (von, zu) => { await p.locator('.schalter summary', { hasText: von }).click(); await pruefe(`schalter-${zu.split(' ')[0]}`); await p.locator('.schalter a', { hasText: zu }).click(); await p.locator('.schalter summary', { hasText: zu }).waitFor(); };
+    await wechsle('mich selbst', 'SV Blau-Weiß Musterstadt e. V.'); await pruefe('buerger-hilfe-verein'); await p.locator('.marke').click(); await h1('SV Blau-Weiß Musterstadt e. V.'); await pruefe('verein-start');
+    if (await p.getByText('Ausweis: ').count()) beanstande(name, 'Privates steht beim Verein');
+    await p.goto(`${url}beispiel-buerger.html#fr-041`); await h1('Nicht gefunden'); await pruefe('gesperrt');
+    await p.goto(`${url}beispiel-buerger.html#als-ich/start`); await h1('Guten Tag');
     // Frage stellen, als Kommune beantworten, als Bürger den Termin buchen
-    await p.locator('#kontomenue').getByText('Anliegen').click(); await h1('Anliegen'); await pruefe('buerger-anliegen');
+    await p.locator('#kontomenue').getByText('Anliegen').click(); await h1('Alle Anliegen'); await pruefe('buerger-anliegen');
     // Suchen ohne Treffer, als Kommune zuordnen und eine Seite anlegen, dann als Bürger finden und Termin buchen
     await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('Sperrmüll'); await knopf('Suchen');
     await p.getByRole('heading', { name: 'Nichts gefunden' }).waitFor(); await pruefe('buerger-suche-leer');
-    await p.goto(`${url}beispiel-kommune.html#anliegen`); await h1('Anliegen'); await p.getByText('24 Mal gesucht').waitFor(); await pruefe('kommune-anliegen');
+    await p.goto(`${url}beispiel-kommune.html#anliegen`); await h1('Nicht gefunden'); await p.goto(`${url}beispiel-kommune.html#als-betreuung/start`); await h1('Einstellungen'); await pruefe('kommune-einstellungen');
+    await p.getByRole('link', { name: 'Auskunftsseiten' }).click(); await h1('Anliegen'); await p.getByText('24 Mal gesucht').waitFor(); await pruefe('kommune-anliegen');
     await p.locator('[data-wort=nummernschild] select').selectOption('kfz'); await knopf('nummernschild zuordnen'); await p.locator('[data-wort=nummernschild]').waitFor({ state: 'detached' });
     await p.locator('[data-wort="sperrmüll"] select').selectOption('neu'); await knopf('sperrmüll zuordnen'); await h1('Neue Seite');
     await p.getByLabel('Link zum Onlinedienst').fill('https://boese.example/'); await knopf('Veröffentlichen');
-    await p.getByText('Bitte 2 Angaben prüfen').waitFor(); await pruefe('kommune-seite-fehler');
+    await p.getByText('Bitte 3 Angaben prüfen').waitFor(); await pruefe('kommune-seite-fehler'); await p.getByLabel('Thema').selectOption({ index: 3 });
     await p.getByLabel('Link zum Onlinedienst').fill(''); await p.getByLabel('Kurz erklärt').fill('Die Stadt holt <b>zweimal</b> im Jahr ab.'); await knopf('Veröffentlichen');
     await p.getByText('Alle Suchwörter führen').waitFor();
-    await p.locator('#kontomenue').getByText('Termine').click(); await h1('Termine'); await pruefe('kommune-termine');
+    await p.locator('#kontomenue').getByText('Einstellungen').click(); await p.getByRole('link', { name: 'Terminzeiten' }).click(); await h1('Terminzeiten'); await pruefe('kommune-termine');
     await p.getByLabel('Montag').uncheck(); await knopf('Zeiten speichern'); await p.getByText('Zeiten gespeichert').waitFor();
     await p.goto(`${url}beispiel-buerger.html`); await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('nummernschild'); await p.keyboard.press('Enter');
-    await p.getByRole('heading', { name: '1 Treffer' }).waitFor(); await pruefe('buerger-suche');
+    await p.getByRole('heading', { name: 'Das passt dazu' }).waitFor(); await pruefe('buerger-suche');
     await p.getByRole('link', { name: 'Auto an-' }).click(); await h1('Auto an-'); await pruefe('buerger-seite-auto');
     await p.goto(`${url}beispiel-buerger.html#a-sperrmuell`); await h1('Sperrmüll'); await p.getByText('<b>zweimal</b>').waitFor();
     await p.goto(`${url}beispiel-buerger.html#a-ausweis`); await h1('Personalausweis'); await pruefe('buerger-seite');
@@ -98,7 +111,7 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.locator('summary', { hasText: 'Datei anhängen' }).click(); await knopf('Beispieldatei anhängen: Merkblatt Umzug.pdf'); await p.getByLabel('Termin auch per Video').check();
     await knopf('Notiz speichern'); await p.getByText('Bitte eine Angabe prüfen').waitFor(); await p.getByLabel('Neue Notiz').fill('Nur intern.'); await knopf('Notiz speichern'); await p.getByText('Nur intern.').waitFor(); await pruefe('kommune-notiz');
     await knopf('Antwort senden'); await p.getByText('wählt einen Termin').waitFor(); await p.getByText('noch nicht gelesen').waitFor();
-    await p.locator('#kontomenue').getByText('Heute').click(); await h1('Heute in'); await pruefe('kommune-heute');
+    await p.locator('#kontomenue').getByText('Heute').click(); await h1('Heute'); await pruefe('kommune-heute');
     await p.locator('#kontomenue').getByText('Vorgänge').click(); await h1('Vorgänge'); await pruefe('kommune-vorgaenge');
     await p.goto(`${url}beispiel-buerger.html`); await p.getByRole('link', { name: 'Umzug: Termin wählen' }).click(); await pruefe('buerger-termin');
     if (await p.getByText('Nur intern.').count()) beanstande(name, 'Notiz sichtbar');
@@ -110,14 +123,15 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await p.getByLabel('Was wurde besprochen?').fill('Alle Ausweise mitbringen.'); await pruefe('kommune-ergebnis'); await knopf('Ergebnis senden');
     await p.goto(`${url}beispiel-buerger.html`); await p.getByRole('link', { name: 'Umzug: Antwort lesen' }).click(); await p.getByText('Alle Ausweise mitbringen.').waitFor(); await pruefe('buerger-ergebnis'); await knopf('Frage ist geklärt');
     // Zuschuss durch alle Hände
-    await p.goto(`${url}beispiel-buerger.html#zuschuss`); await knopf('Mit Beispiel ausfüllen'); await pruefe('buerger-zuschuss'); await knopf('Antrag absenden'); await h1('Trikots');
+    await p.goto(`${url}beispiel-buerger.html#als-verein/zuschuss`); await knopf('Mit Beispiel ausfüllen'); await pruefe('buerger-zuschuss'); await knopf('Antrag absenden'); await h1('Trikots');
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Trikots'); await pruefe('kommune-antrag');
-    await knopf('Zur Freigabe geben'); await p.getByText('übernimmt Robin Vorlage').waitFor(); await pruefe('kommune-freigabe');
-    await knopf('Freigeben und zustellen'); await knopf('Als ausgezahlt vermerken');
+    await knopf('Zur Freigabe geben'); await p.getByRole('link', { name: 'Als Robin Vorlage ansehen' }).click(); await h1('Trikots'); await pruefe('kommune-freigabe');
+    await knopf('Freigeben und zustellen'); await p.getByRole('link', { name: 'Als Toni Zahl ansehen' }).click(); await h1('Zuschuss VF-'); if (await p.getByText('Trikots').count()) beanstande(name, 'Kämmerei sieht das Vorhaben'); await pruefe('kaemmerei-zahlung');
+    await knopf('Als ausgezahlt vermerken');
     await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click(); await p.getByRole('heading', { name: 'Verwendungsnachweis einreichen' }).waitFor(); await pruefe('buerger-nachweis');
     await p.getByRole('link', { name: 'Beispiel verlassen' }).click(); await p.waitForURL(/index\.html$/);
     await p.close();
   }));
   await b.close();
   console.log('Beanstandungen:', schlecht);
-})().catch((e) => beanstande(e.message)).finally(() => { server.kill(); process.exitCode = schlecht ? 1 : 0; });
+})().catch((e) => beanstande(e.message)).finally(() => { server.kill(); process.exit(schlecht ? 1 : 0); });
