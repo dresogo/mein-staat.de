@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { bauen, fehlendeAngaben } from '../bauen.ts';
+import { bauen, fehlendeAngaben, verhindertVeroeffentlichung } from '../bauen.ts';
 import { seite, type Seite } from '../seite.config.ts';
 
 const leer: Seite = { ...seite, betreiber: { name: '', strasse: '', ort: '', email: '' }, hoster: { name: '', anschrift: '', standort: '', protokolleGeloeschtNach: '' }, bewerbung: { postfach: '', geloeschtNach: '' } };
@@ -48,6 +48,13 @@ test('fehlende Angaben sind sichtbar und halten Suchmaschinen fern', () => {
   assert.equal(fehlendeAngaben(leer).length, 10);
   for (const d of ['index.html', 'impressum.html', 'datenschutz.html']) assert.match(readFileSync(join(z, d), 'utf8'), /noindex/);
   assert.match(readFileSync(join(z, 'impressum.html'), 'utf8'), /Name fehlt noch/);
+});
+
+test('nur die Anschrift darf beim Veröffentlichen fehlen, dann bleiben Suchmaschinen gesperrt', () => {
+  const ohne: Seite = { ...voll, betreiber: { ...voll.betreiber, strasse: '', ort: '' } };
+  assert.deepEqual(verhindertVeroeffentlichung(ohne), []);
+  assert.deepEqual(verhindertVeroeffentlichung({ ...ohne, hoster: { ...ohne.hoster, standort: '' } }), ['hoster.standort']);
+  assert.match(readFileSync(join(baue(ohne), 'index.html'), 'utf8'), /noindex/);
 });
 
 test('mit allen Angaben ist die Seite fertig, die Adresse kommt aus der Konfiguration', () => {
