@@ -28,7 +28,7 @@ ${fertig ? `<link rel="canonical" href="${sicher(adresse)}">` : '<meta name="rob
 <aside class="privat" aria-label="Hinweis zum Betreiber"><p class="breite"><strong>Privates Hobbyprojekt, kein Angebot einer Behörde.</strong> Echte Anträge stellen Sie bei Ihrer Gemeinde.</p></aside>
 <header class="kopf breite">
 <a class="marke" href="index.html"><span>${sicher(s.name)}<small>nicht offiziell</small></span></a>
-<nav aria-label="Hauptmenü"><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="${start}#fragen">Fragen</a><a href="demo/index.html">Demo</a></nav>
+<nav aria-label="Hauptmenü"><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a><a href="demo/index.html">Demo</a></nav>
 </header>
 <main id="inhalt">
 ${o.inhalt}
@@ -60,6 +60,18 @@ const herkunft = (s: Seite): [string, string, string][] => [
   ['Ablage des Codes', 'GitHub', 'USA, gehört zu Microsoft'],
 ];
 
+const ROLLEN: [string, string, string][] = [
+  ['Verwaltung', 'Abläufe, Begriffe und Vorlagen aus der Praxis prüfen', '1 bis 2 Stunden'],
+  ['Sicherheit', 'Anmeldung, Rechte und Updates prüfen', '1 bis 2 Stunden'],
+  ['Entwicklung', 'einzelne Aufgaben in TypeScript umsetzen, Code gegenlesen', '2 bis 5 Stunden'],
+  ['Gestaltung und Texte', 'Barrierefreiheit, Anleitungen und einfache Sprache', '1 bis 3 Stunden'],
+];
+
+// Öffnet das E-Mail-Programm mit vorbereiteten Fragen. So braucht die Seite kein Formular und keinen Server.
+const bewerbung = (s: Seite): string => `mailto:${encodeURIComponent(s.bewerbung.email.trim()).replace('%40', '@')}?subject=${encodeURIComponent(`Mitarbeit bei ${s.name}`)}&body=${encodeURIComponent([
+  'Name oder Pseudonym:', 'Gewünschte Rolle:', 'Zeit pro Woche:', 'Warum ich mitmachen möchte:', 'Arbeitsprobe, falls vorhanden (Link):',
+].join('\r\n\r\n'))}`;
+
 const frage = (was: string, antwort: string): string => `<details class="kern-accordion"><summary class="kern-accordion__header"><span class="kern-title">${was}</span></summary><section class="kern-accordion__body"><p class="kern-body">${antwort}</p></section></details>`;
 
 const ansicht = (titel: string, text: string, bild: string, alt: string, marke: string): string => `<div>
@@ -76,7 +88,7 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 <div class="text" data-kern-theme="dark">
 <h1 class="kern-heading-display">Vom Antrag bis zum Bescheid in einer Webapp</h1>
 <p>${sicher(s.name)} ist der Versuch, Anträge an Gemeinden einfacher zu machen: eine offene Plattform, auf der Bürger und Ämter am selben Vorgang arbeiten.</p>
-<p class="tun"><a class="kern-btn kern-btn--primary" href="demo/index.html"><span class="kern-label">Demo ausprobieren</span></a><a class="kern-btn kern-btn--secondary" href="#idee"><span class="kern-label">Mehr zur Idee</span></a></p>
+<p class="tun"><a class="kern-btn kern-btn--primary" href="demo/index.html"><span class="kern-label">Demo ausprobieren</span></a><a class="kern-btn kern-btn--secondary" href="#mitmachen"><span class="kern-label">Mitarbeiten</span></a></p>
 </div>
 </div></section>
 
@@ -116,6 +128,29 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 </ol>
 </section>
 
+<section class="flaeche" id="mitmachen" aria-labelledby="mitmachen-titel"><div class="breite geteilt">
+<div>
+<h2 class="kern-heading-large" id="mitmachen-titel">Mitarbeiten</h2>
+<p>Das Projekt sucht Leute, die regelmäßig ein paar Stunden Zeit haben. Die Mitarbeit ist ehrenamtlich. Einen Lebenslauf brauchen Sie nicht.</p>
+<p class="tun"><a class="kern-btn kern-btn--primary" href="${sicher(bewerbung(s))}"><span class="kern-label">Per E-Mail bewerben</span></a></p>
+<p class="klein">Der Knopf öffnet Ihr E-Mail-Programm mit den Fragen. Sie können auch direkt schreiben: ${angabe(s.bewerbung.email, 'Adresse für Bewerbungen')}. Was mit Ihren Angaben passiert, steht unter <a class="kern-link" href="datenschutz.html#bewerbung">Datenschutz</a>.</p>
+</div>
+<div>
+<div class="kern-table-responsive" tabindex="0" role="region" aria-label="Tabelle der Rollen"><table class="kern-table">
+<thead class="kern-table__head"><tr class="kern-table__row"><th class="kern-table__header" scope="col">Rolle und Aufgabe</th><th class="kern-table__header" scope="col">Zeit pro Woche, geschätzt</th></tr></thead>
+<tbody class="kern-table__body">
+${ROLLEN.map(([rolle, aufgabe, zeit]) => `<tr class="kern-table__row"><th class="kern-table__header" scope="row">${rolle}<small>${aufgabe}</small></th><td class="kern-table__cell">${zeit}</td></tr>`).join('\n')}
+</tbody></table></div>
+<h3 class="kern-heading-medium">So geht es nach der Bewerbung weiter</h3>
+<ol class="schritte">
+<li>Sie bekommen innerhalb von zwei Wochen eine schriftliche Antwort, auch bei einer Absage.</li>
+<li>Wenn es passt, übernehmen Sie eine kleine Probeaufgabe am offenen Code.</li>
+<li>Nach etwa vier Wochen und zwei übernommenen Beiträgen gehören Sie zum Team.</li>
+</ol>
+<p>Fehler melden und Änderungen vorschlagen können Sie auch <a class="kern-link" href="${sicher(s.code)}">auf GitHub</a>, ganz ohne Bewerbung.</p>
+</div>
+</div></section>
+
 <section class="breite geteilt" id="herkunft" aria-labelledby="herkunft-titel">
 <div>
 <h2 class="kern-heading-large" id="herkunft-titel">Aus Deutschland, soweit es geht</h2>
@@ -135,6 +170,8 @@ ${frage('Ist das eine Seite des Staates?', 'Nein. Dahinter steht eine Privatpers
 ${frage('Kann ich hier einen echten Antrag stellen?', 'Nein. Die Demo verschickt nichts. Echte Anträge stellen Sie bei Ihrer Gemeinde.')}
 ${frage('Was passiert mit dem, was ich in der Demo eingebe?', 'Es bleibt in Ihrem Browser und wird nicht übertragen. Mehr dazu steht unter <a class="kern-link" href="datenschutz.html">Datenschutz</a>.')}
 ${frage('Kann meine Gemeinde die Plattform schon nutzen?', 'Noch nicht. Es gibt weder eine Anmeldung noch einen Server für echte Daten. Die Demo zeigt aber, wie die Arbeit damit aussehen soll.')}
+${frage('Verdient jemand Geld mit dem Projekt?', 'Zurzeit nicht. Später könnten Betrieb und Support für Kommunen Geld kosten. Der Code bleibt offen.')}
+${frage('Kann ich mitarbeiten, wenn ich noch nicht 18 bin?', 'Ja, mit Zustimmung Ihrer Eltern. Schreiben Sie das bitte in die Bewerbung.')}
 ${frage('Was heißt offener Code?', `Alle können nachlesen, wie die Plattform funktioniert, und sie weiterentwickeln. Der Code steht unter der Lizenz AGPL-3.0: Wer ihn verändert und als Dienst anbietet, muss seine Änderungen offenlegen.`)}
 </div>
 </section>
@@ -179,6 +216,9 @@ ${anschrift(s)}
 <p>Der Code liegt bei GitHub. Daten gehen erst dorthin, wenn Sie einen Link anklicken. Dann gelten die Datenschutzregeln von GitHub.</p>
 <h2 class="kern-heading-medium">E-Mail</h2>
 <p>Wenn Sie eine E-Mail schreiben, werden Ihre Adresse und der Inhalt genutzt, um zu antworten. Rechtsgrundlage ist ebenfalls Artikel 6 Absatz 1 Buchstabe f. Die Nachricht wird gelöscht, sobald sie nicht mehr gebraucht wird und keine gesetzliche Pflicht entgegensteht.</p>
+<h2 class="kern-heading-medium" id="bewerbung">Bewerbung zur Mitarbeit</h2>
+<p>Der Knopf „Per E-Mail bewerben“ öffnet nur Ihr E-Mail-Programm. Übertragen wird erst etwas, wenn Sie die Nachricht abschicken. Gefragt wird nach Name oder Pseudonym, Rolle, Zeit pro Woche, Ihrem Grund und auf Wunsch einer Arbeitsprobe. Bitte schicken Sie keine Zeugnisse, Fotos oder Angaben zur Gesundheit.</p>
+<p>Die Angaben dienen nur dazu, über die Mitarbeit zu entscheiden und Ihnen zu antworten. Rechtsgrundlage ist Artikel 6 Absatz 1 Buchstabe f, das berechtigte Interesse, passende Mitwirkende zu finden. Nach einer Absage werden sie gelöscht nach: ${angabe(s.bewerbung.geloeschtNach, 'Frist')}. Wenn Sie mitarbeiten, bleiben sie gespeichert, solange Sie zum Team gehören. Sie können Ihre Bewerbung jederzeit zurückziehen, dann wird sie gelöscht.</p>
 <h2 class="kern-heading-medium">Ihre Rechte</h2>
 <p>Sie können Auskunft über Ihre Daten verlangen und sie berichtigen, löschen oder einschränken lassen. Der Verarbeitung auf Grundlage berechtigter Interessen können Sie widersprechen. Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel an Ihrem Wohnort.</p>
 </article>`,

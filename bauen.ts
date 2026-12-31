@@ -8,7 +8,7 @@ import { datenschutz, impressum, start } from './webseite/seiten.ts';
 const hier = import.meta.dirname;
 
 export function fehlendeAngaben(s: Seite): string[] {
-  return (['betreiber', 'hoster'] as const).flatMap((teil) =>
+  return (['betreiber', 'hoster', 'bewerbung'] as const).flatMap((teil) =>
     Object.entries(s[teil]).filter(([, wert]) => !wert.trim()).map(([feld]) => `${teil}.${feld}`));
 }
 

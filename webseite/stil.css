@@ -51,6 +51,12 @@ main>section{scroll-margin-top:24px}
 .geteilt .tun{margin-top:20px}
 .geteilt .kern-link{padding-block:8px}
 
+.geteilt .klein{font-size:1rem;margin-top:20px;overflow-wrap:anywhere}
+#mitmachen p .kern-link{display:inline;font-size:inherit;padding-block:0}
+#mitmachen h3{margin-top:32px}
+#mitmachen .kern-table{background:var(--kern-color-layout-background-default)}
+.schritte{margin:12px 0 20px;padding-left:1.4em;display:grid;gap:8px;max-width:36em}
+
 .kern-table small{display:block;font-size:1rem;font-weight:400}
 
 footer{margin-top:var(--luecke);border-top:1px solid var(--kern-color-layout-border);font-size:1rem}

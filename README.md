@@ -1,43 +1,76 @@
 # mein-staat.de
 
-Offene Webapp für Bürgerinnen, Bürger und Ämter: Anträge stellen, bearbeiten und entscheiden, alles im selben Vorgang.
+Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Antrag bearbeiten: stellen, prüfen, nachfragen, entscheiden, auszahlen.
 
-**Privates Hobbyprojekt, kein Angebot einer Behörde.** Bisher gibt es eine Webseite und eine klickbare Demo mit erfundenen Daten. Anmeldung, Server und Datenbank fehlen noch.
+**Privates Hobbyprojekt, kein Angebot einer Behörde.** Bisher arbeitet keine Kommune damit.
 
-## Starten
+| Aus Sicht des Vereins | Aus Sicht des Amts |
+| --- | --- |
+| ![Demo: Ein Verein sieht seine offenen Aufgaben und Anträge](webseite/bilder/demo-verein.png) | ![Demo: Die Sachbearbeitung sieht, was zu prüfen ist](webseite/bilder/demo-amt.png) |
 
-Gebraucht wird Node.js ab Version 22.18.
+## Worum es geht
+
+Wer als Verein einen Zuschuss der Gemeinde will, füllt mancherorts ein PDF aus und schickt es per Post, Fax oder E-Mail zurück. Fehlt eine Unterlage, beginnt der Schriftwechsel. Hier soll der ganze Vorgang an einem Ort liegen, und beide Seiten sehen, wer gerade dran ist.
+
+Den Anfang macht der Zuschuss für Vereine. Später sollen weitere Anträge, interne Abläufe der Ämter und Videogespräche dazukommen.
+
+## Stand
+
+- **Fertig:** Webseite und klickbare Demo zum Vereinszuschuss, vom Antrag bis zum Verwendungsnachweis. Alle Daten und Förderregeln darin sind erfunden.
+- **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
+
+## Ausprobieren
+
+Gebraucht wird [Node.js](https://nodejs.org/) ab Version 22.18.
 
 ```
+git clone https://github.com/dresogo/mein-staat.de.git
+cd mein-staat.de
 npm install
 npm run ansehen
 ```
 
-Danach läuft die Seite unter http://localhost:8080.
+Danach läuft die Seite unter http://localhost:8080, die Demo unter http://localhost:8080/demo/index.html.
 
-| Befehl | Was passiert |
-| --- | --- |
-| `npm run bauen` | baut die Seite nach `dist/`, auch wenn Angaben fehlen |
-| `npm run veroeffentlichen` | baut nur, wenn Impressum und Datenschutz vollständig sind |
-| `npm test` | prüft Typen, Links und die Regeln der Demo |
-| `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
+## Mitarbeiten
+
+**Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
+
+**Fürs feste Team** kannst du dich über den Knopf „Per E-Mail bewerben“ auf der Webseite bewerben. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
+
+| Rolle | Aufgabe | Zeit pro Woche, geschätzt |
+| --- | --- | --- |
+| Verwaltung | Abläufe, Begriffe und Vorlagen aus der Praxis prüfen | 1 bis 2 Stunden |
+| Sicherheit | Anmeldung, Rechte und Updates prüfen | 1 bis 2 Stunden |
+| Entwicklung | einzelne Aufgaben in TypeScript umsetzen, Code gegenlesen | 2 bis 5 Stunden |
+| Gestaltung und Texte | Barrierefreiheit, Anleitungen und einfache Sprache | 1 bis 3 Stunden |
+
+Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es passt, folgt eine kleine Probeaufgabe. Nach etwa vier Wochen und zwei übernommenen Beiträgen gehörst du zum Team.
+
+### Regeln für Beiträge
+
+- Nur erfundene Daten verwenden, nie echte Anträge oder Namen.
+- Nur Code, Bilder und Texte beisteuern, die du weitergeben darfst. Du behältst dein Urheberrecht und stellst den Beitrag unter die AGPL-3.0.
+- Keine Wappen, Bundesadler oder andere Hoheitszeichen und keine Zugangsdaten.
+- Bausteine aus Deutschland haben Vorrang, wenn es brauchbare gibt.
+- Vor dem Pull Request `npm test` ausführen, bei Änderungen an der Oberfläche auch `npm run klicktest`.
 
 ## Aufbau
 
-- `seite.config.ts`: Adresse, Betreiber und Hoster. Nur hier ändern.
+- `demo/`: klickbare Demo. Die Regeln für den Ablauf stehen in `demo/src/model.ts`.
 - `webseite/`: Startseite, Impressum, Datenschutz
-- `demo/`: klickbare Demo zum Vereinszuschuss
+- `seite.config.ts`: Adresse, Betreiber, Hoster und Kontakt für Bewerbungen
+- `test/`: Prüfungen
 
-## Veröffentlichen bei Hetzner
+| Befehl | Was passiert |
+| --- | --- |
+| `npm run ansehen` | baut die Seite und zeigt sie lokal an |
+| `npm run bauen` | baut die Seite nach `dist/`, auch wenn Angaben fehlen |
+| `npm run veroeffentlichen` | baut nur, wenn alle Angaben in `seite.config.ts` stehen |
+| `npm test` | prüft Typen, Links und die Regeln der Demo |
+| `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
 
-Diese Schritte gelten für Webhosting mit der Verwaltung konsoleH. Bei einem eigenen Cloud-Server oder einer reinen Domain läuft es anders.
-
-1. **Subdomain anlegen:** In der konsoleH die Domain auswählen, links auf `Subdomains`, Name `mein-staat-de` und als Zielverzeichnis zum Beispiel `mein-staat` eintragen. Das Verzeichnis entsteht unter `public_html`. Bis die Subdomain erreichbar ist, können 24 Stunden vergehen. ([Anleitung](https://docs.hetzner.com/de/managed/domain-and-dns/subdomain/))
-2. **HTTPS einschalten:** Unter `SSL/HTTPS` bei der Subdomain ein kostenloses Zertifikat installieren. ([Anleitung](https://docs.hetzner.com/de/managed/ssl/ssl-guide/))
-3. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
-4. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
-5. **Angaben eintragen:** In `seite.config.ts` Betreiber, Serverstandort und Löschfrist ausfüllen. Webhosting betreibt Hetzner [laut eigener Angabe](https://docs.hetzner.com/de/general/company-and-policy/data-protection-at-hetzner/) in Nürnberg.
-6. **Bauen und hochladen:** `npm run veroeffentlichen` ausführen und den Inhalt von `dist/` per SFTP in das Zielverzeichnis laden. Ein Node-Server ist nicht nötig, es sind reine Dateien.
+Wie die Seite auf den Server kommt, steht in der [Anleitung für Hetzner](docs/veroeffentlichen.md).
 
 ## Gestaltung
 
@@ -45,4 +78,4 @@ Die Seite nutzt [KERN](https://www.designsystem.gov.de/), den offenen Standard f
 
 ## Lizenz
 
-Der eigene Code steht unter [AGPL-3.0](LICENSE). KERN steht unter der EUPL-1.2, die Schrift Fira Sans unter der SIL Open Font License 1.1.
+Der eigene Code steht unter [AGPL-3.0](LICENSE). Wer ihn verändert und als Dienst anbietet, muss seine Änderungen offenlegen. KERN steht unter der EUPL-1.2, die Schrift Fira Sans unter der SIL Open Font License 1.1.
