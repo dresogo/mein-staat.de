@@ -18,10 +18,10 @@ export const seite: Seite = {
   code: 'https://github.com/dresogo/mein-staat.de',
   stand: '31. Dezember 2026',
   betreiber: {
-    name: '',
-    strasse: '',
-    ort: '',
-    email: '',
+    name: 'Sebastian Demharter',
+    strasse: '', // fehlt noch, die Seite zeigt so lange einen Platzhalter
+    ort: '', // fehlt noch
+    email: 'mein-staat-de@dresogo.de',
   },
   hoster: {
     name: 'Hetzner Online GmbH',
@@ -30,7 +30,7 @@ export const seite: Seite = {
     protokolleGeloeschtNach: '', // zum Beispiel „7 Tagen“, muss zur Einstellung bei Hetzner passen
   },
   bewerbung: {
-    postfach: 'mein-staat-de@dresogo.de', // vorläufig. Verschickt die Codes und bekommt die Bewerbungen. Das Passwort steht nur auf dem Server.
+    postfach: 'mein-staat-de@dresogo.de', // Verschickt die Codes und bekommt die Bewerbungen. Das Passwort steht nur auf dem Server.
     geloeschtNach: '3 Monaten', // Frist nach einer Absage
   },
 };
