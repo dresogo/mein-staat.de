@@ -83,9 +83,9 @@ export function pflegeSeite(z: Zustand, id: string, f: Fehler[]): Html {
 }
 
 export const gebucht = (termine: Anfrage[]): Html => (termine.length
-  ? html`<ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.wer}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul>`
+  ? html`<ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.wer}${a.video && ', per Video'}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul>`
   : html`<p class="kern-body">Noch keine. Sobald jemand einen Termin bucht, steht er hier.</p>`);
-export const alleTermine = (z: Zustand): Anfrage[] => z.anfragen.filter((a) => a.termin && a.status !== 'erledigt').sort((a, b) => a.termin!.localeCompare(b.termin!));
+export const alleTermine = (z: Zustand): Anfrage[] => z.anfragen.filter((a) => a.termin && a.video !== 'fertig' && a.status !== 'erledigt').sort((a, b) => a.termin!.localeCompare(b.termin!));
 
 export function termine(z: Zustand, heute: string, f: Fehler[]): Html {
   const frei = freieTage(z.anfragen, heute, z.zeiten, 5).reduce((n, t) => n + t.frei.length, 0);

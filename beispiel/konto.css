@@ -41,6 +41,12 @@ section{gap:16px}.schmal{display:grid;gap:36px;max-width:46rem}
 .zutun small .kern-link{font-size:inherit}
 .breit li,.auswahl li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 32px}.auswahl li>div{flex:1 1 20rem;max-width:40rem}
 .nachrichten{gap:12px}.nachrichten li{background:var(--blass);padding:14px 18px;border-radius:8px;max-width:38rem;overflow-wrap:anywhere}.nachrichten .eigene{justify-self:end;background:none;border:1px solid var(--linie)}
+.nachrichten .dateien{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}.nachrichten .dateien li{background:none;padding:0;border-radius:0;font-weight:600}.nachrichten .dateien li::before{content:"Anhang: ";font-weight:400}
+.anhaenge[open]>summary{margin-bottom:8px}.anhaenge>summary{min-height:44px;display:list-item;align-content:center;text-decoration:underline;text-underline-offset:.2em}
+.intern{border:2px dashed light-dark(#8a6100,#d9a514);background:light-dark(#fff8e1,#2e2608);border-radius:8px;padding:24px}.intern ul{list-style:none;padding:0;display:grid;gap:12px}
+.gespraech{background:#10182b;color:#fff;border-radius:8px;padding:20px}.gespraech h2,.gespraech p,.gespraech li{color:#fff}
+.gespraech ul{list-style:none;padding:0;display:grid;grid-template-columns:2fr 1fr;gap:12px;align-items:end}.gespraech li{background:#26365c;border-radius:6px;min-height:240px;padding:16px;display:grid;justify-items:center;align-content:center;gap:4px;text-align:center}.gespraech .ich{min-height:140px}
+.kopfbild{width:72px;height:72px;border-radius:50%;background:#fff;color:#10182b;display:grid;place-items:center;font-size:26px;font-weight:600;margin-bottom:8px}.gespraech .kern-btn{background:#fff}.gespraech .kern-btn .kern-label{color:#00297a}
 .termine{gap:12px;justify-items:start}
 .feld-blau a:not(.kern-btn){color:#fff}
 .suche{display:grid;gap:8px;max-width:40rem}.suche>div{display:flex;gap:12px;flex-wrap:wrap}.suche input{flex:1 1 14rem;width:auto}.feld-blau .suche label{color:#fff}.feld-blau .suche .kern-btn{flex:1 1 auto}
@@ -48,5 +54,5 @@ section{gap:16px}.schmal{display:grid;gap:36px;max-width:46rem}
 .tage{display:grid;gap:28px;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr))}.tage ul,.reihe{display:flex;flex-wrap:wrap;gap:12px;list-style:none;padding:0}.reihe{gap:12px 28px}
 .zuordnen{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;flex:1 1 22rem;justify-content:flex-end}.zuordnen .kern-form-input__select-wrapper{flex:0 1 16rem}
 @media(max-width:860px){.spalten{grid-template-columns:minmax(0,1fr)}.stationen{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}.stationen li,.stationen li:first-child,.stationen li:last-child{border-radius:4px}}
-@media(max-width:600px){.zuordnen{justify-content:flex-start}.nebeneinander,.zahlen{grid-template-columns:minmax(0,1fr)}.stationen{grid-template-columns:repeat(2,minmax(0,1fr))}.stationen li{padding:8px 10px}.aufgabe{padding:16px}.liste thead{display:none}.liste tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px 0;border-top:1px solid var(--linie);align-items:center}.liste td,.liste tr.kern-table__row>*{border:0!important;padding:0!important;box-shadow:none!important}.liste td:first-child{grid-column:1/-1}}
+@media(max-width:600px){.gespraech ul{grid-template-columns:minmax(0,1fr)}.gespraech li{min-height:180px}.intern{padding:16px}.zuordnen{justify-content:flex-start}.nebeneinander,.zahlen{grid-template-columns:minmax(0,1fr)}.stationen{grid-template-columns:repeat(2,minmax(0,1fr))}.stationen li{padding:8px 10px}.aufgabe{padding:16px}.liste thead{display:none}.liste tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px 0;border-top:1px solid var(--linie);align-items:center}.liste td,.liste tr.kern-table__row>*{border:0!important;padding:0!important;box-shadow:none!important}.liste td:first-child{grid-column:1/-1}}
 }

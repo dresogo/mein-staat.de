@@ -16,7 +16,7 @@ Die häufigsten Anliegen kommen zuerst. Wo es einen amtlichen Onlinedienst gibt,
 
 ## Stand
 
-- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für elf häufige Anliegen, Fragen, Termine und den Vereinszuschuss. Es gibt keine echte Anmeldung. Personen, Vorgänge, Suchzahlen und Förderregeln sind erfunden, die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
+- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für elf häufige Anliegen, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss. Es gibt keine echte Anmeldung. Personen, Vorgänge, Suchzahlen und Förderregeln sind erfunden, die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
 - **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
 
 ## Ausprobieren

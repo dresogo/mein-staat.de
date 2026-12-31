@@ -23,5 +23,5 @@ export function freieTage(alle: Anfrage[], heute: string, z: Zeiten, anzahl: num
 /** Ein direkt gebuchter Termin ist ein Vorgang wie eine Frage, nur steht der Termin schon fest. */
 export function neuerTermin(thema: string, was: string, termin: string, alle: Anfrage[], heute: string, z: Zeiten): Anfrage {
   if (!freieTage(alle, heute, z, 5).some((t) => t.frei.includes(termin))) throw new Error('Dieser Termin ist nicht mehr frei.');
-  return { ...neueAnfrage(thema, `Termin gebucht: ${was}`, alle, heute), status: 'beantwortet', termin };
+  return { ...neueAnfrage(thema, `Termin gebucht: ${was}`, [], alle, heute), status: 'beantwortet', termin };
 }
