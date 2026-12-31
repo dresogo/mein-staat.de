@@ -83,6 +83,6 @@ test('beide Beispielkonten sind Teil der Webseite und als Beispiel erkennbar', (
   for (const [datei, wer] of [['beispiel-buerger.html', 'Kim Beispiel'], ['beispiel-kommune.html', 'Stadt Musterstadt']] as const) {
     const html = readFileSync(join(z, datei), 'utf8');
     assert.match(html, new RegExp(`Angemeldet als ${wer}</b><span>Beispielkonto, Vorgänge sind erfunden`));
-    assert.match(html, /<a class="marke" href="index\.html">/);
+    assert.match(html, /<a class="marke" href="#start"/);
   }
 });

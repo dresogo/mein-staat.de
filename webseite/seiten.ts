@@ -30,10 +30,11 @@ ${fertig ? `<link rel="canonical" href="${sicher(adresse)}">` : '<meta name="rob
 <a class="sprung kern-link" href="#inhalt">Zum Inhalt</a>
 <aside class="privat" aria-label="Hinweis zum Betreiber"><p class="breite"><strong>Privates Hobbyprojekt, kein Angebot einer Behörde.</strong> Echte Anträge stellen Sie bei Ihrer Gemeinde.</p></aside>
 <header class="kopf breite">
-<a class="marke" href="index.html"><span>${sicher(s.name)}<small>nicht offiziell</small></span></a>
+<a class="marke" href="${o.konto ? '#start' : 'index.html'}"><span>${sicher(s.name)}<small>nicht offiziell</small></span></a>
 ${o.konto ? `<nav id="kontomenue" aria-label="Menü im Beispielkonto">${o.konto.menue.map(([ziel, name]) => `<a href="#${ziel}">${name}</a>`).join('')}</nav>` : `<nav aria-label="Hauptmenü"><a href="${start}#beispiele">Beispiele</a><a href="${start}#idee">Idee</a><a href="${start}#ablauf">Ablauf</a><a href="${start}#stand">Stand</a><a href="vorschlag">Vorschläge</a><a href="${start}#mitmachen">Mitmachen</a><a href="${start}#fragen">Fragen</a></nav>`}
 </header>${o.konto ? `
 <section class="angemeldet" aria-label="Beispielkonto"><div class="breite"><p><b>Angemeldet als ${o.konto.wer}</b><span>Beispielkonto, Vorgänge sind erfunden</span></p>
+<div id="schalter"></div>
 <p><a href="${o.konto.andere[0]}">${o.konto.andere[1]}</a><button type="button" data-tun="neustart">Von vorn beginnen</button><a href="index.html">Beispiel verlassen</a></p></div></section>` : ''}
 <main id="inhalt">
 ${o.inhalt}
@@ -53,20 +54,20 @@ const konto = (datei: string, seite: string, titel: string, beschreibung: string
 <p id="meldung" role="status"></p>`,
 });
 export const beispielBuerger = konto('beispiel-buerger.html', 'buerger', 'Beispiel: angemeldet als Bürger', 'So sieht es aus, wenn jemand als Bürger angemeldet ist. Alle Daten sind erfunden.', {
-  wer: 'Kim Beispiel', menue: [['start', 'Übersicht'], ['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge']], andere: ['beispiel-kommune.html', 'Als Kommune ansehen'],
+  wer: 'Kim Beispiel', menue: [['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge'], ['hilfe', 'Hilfe']], andere: ['beispiel-kommune.html', 'Als Kommune ansehen'],
 });
 export const beispielKommune = konto('beispiel-kommune.html', 'kommune', 'Beispiel: angemeldet als Kommune', 'So sieht es aus, wenn eine Kommune angemeldet ist. Alle Daten sind erfunden.', {
-  wer: 'Stadt Musterstadt', menue: [['start', 'Heute'], ['vorgaenge', 'Vorgänge'], ['termine', 'Termine'], ['anliegen', 'Anliegen'], ['haushalt', 'Haushalt']], andere: ['beispiel-buerger.html', 'Als Bürger ansehen'],
+  wer: 'Stadt Musterstadt', menue: [['start', 'Heute'], ['vorgaenge', 'Vorgänge']], andere: ['beispiel-buerger.html', 'Als Bürger ansehen'],
 });
 
 // Wer, was, und in welcher Beispielansicht man es sieht
 const STATIONEN: [string, string, string][] = [
-  ['Verein', 'stellt den Antrag und legt Unterlagen bei', 'buerger.html#zuschuss'],
-  ['Sachbearbeitung', 'prüft, fragt nach und schlägt eine Entscheidung vor', 'kommune.html#vf-012'],
-  ['Freigabe', 'entscheidet als zweite Person, dann geht der Bescheid raus', 'kommune.html#vf-013'],
-  ['Kämmerei', 'zahlt den Zuschuss aus', 'kommune.html#haushalt'],
-  ['Verein', 'weist nach, wofür das Geld ausgegeben wurde', 'buerger.html#vf-011'],
-  ['Sachbearbeitung', 'prüft den Nachweis und schließt den Vorgang ab', 'kommune.html#vorgaenge'],
+  ['Verein', 'stellt den Antrag und legt Unterlagen bei', 'buerger.html#als-verein/zuschuss'],
+  ['Sachbearbeitung', 'prüft, fragt nach und schlägt eine Entscheidung vor', 'kommune.html#als-foerderung/vf-012'],
+  ['Freigabe', 'entscheidet als zweite Person, dann geht der Bescheid raus', 'kommune.html#als-leitung/vf-013'],
+  ['Kämmerei', 'zahlt den Zuschuss aus', 'kommune.html#als-kasse/start'],
+  ['Verein', 'weist nach, wofür das Geld ausgegeben wurde', 'buerger.html#als-verein/vf-011'],
+  ['Sachbearbeitung', 'prüft den Nachweis und schließt den Vorgang ab', 'kommune.html#als-foerderung/vorgaenge'],
 ];
 
 const herkunft = (s: Seite): [string, string, string][] => [
@@ -118,8 +119,8 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 
 <section class="breite zwei" id="beispiele" aria-labelledby="seiten">
 <h2 class="kern-heading-large" id="seiten">Zwei Seiten, ein Vorgang</h2>
-${ansicht('Als Bürger', 'Kim Beispiel ist angemeldet, sucht ein Anliegen, sieht die nötigen Unterlagen, bucht einen Termin und stellt dem Bürgerbüro eine Frage.', 'buerger', 'Übersicht von Kim Beispiel: Zu tun ist die Wahl eines Termins für den Ausweis, darunter stehen die eigenen Vorgänge, daneben die Suche nach einem Anliegen.', 'Als Bürger ansehen')}
-${ansicht('Als Kommune', 'Musterstadt ist angemeldet, beantwortet Fragen, legt Terminzeiten fest, pflegt den Wegweiser und sieht, wonach Bürger vergeblich suchen.', 'kommune', 'Übersicht von Musterstadt: Fragen und Anträge, die auf die Verwaltung warten.', 'Als Kommune ansehen')}
+${ansicht('Als Bürger', 'Kim Beispiel findet alle Anliegen über Suche und Themen, bucht Termine, stellt Fragen und handelt auf Wunsch für den eigenen Verein.', 'buerger', 'Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die Wahl eines Termins für den Ausweis.', 'Als Bürger ansehen')}
+${ansicht('Als Kommune', 'Fünf Beschäftigte von Musterstadt zum Durchwechseln. Das Bürgerbüro sieht Fragen, die Kämmerei nur Zahlungen. Alles andere bleibt gesperrt.', 'kommune', 'Startseite von Alex Muster im Bürgerbüro: zwei Fragen warten auf eine Antwort.', 'Als Kommune ansehen')}
 </section>
 
 <section class="flaeche" id="ablauf" aria-labelledby="ablauf-titel"><div class="breite geteilt">
@@ -138,7 +139,7 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <h2 class="kern-heading-large" id="stand-titel">So weit ist das Projekt</h2>
 <p>Stand: ${sicher(s.stand)}. Bisher arbeitet keine Kommune mit der Plattform.</p>
 <ol class="etappen">
-<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für elf häufige Anliegen, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss.</p></li>
+<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für 18 Anliegen nach Themen, getrennte Sichten für Privates, Verein und fünf Rollen in der Kommune, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss.</p></li>
 <li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
 <li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes Mängel melden und der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
 </ol>
