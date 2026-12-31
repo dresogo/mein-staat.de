@@ -122,7 +122,7 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 <div class="einleitung"><h2 class="kern-heading-large" id="seiten">Zwei Seiten, ein Vorgang</h2>
 <p>Zum Ausprobieren: Stellen Sie als Kim Beispiel eine Frage und beantworten Sie sie danach als Musterstadt.</p></div>
 ${ansicht('Als Bürger', 'Kim Beispiel findet alle Anliegen über Suche und Themen, bucht Termine, stellt Fragen und handelt auf Wunsch für den eigenen Verein.', 'buerger', 'Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die nächste Aufgabe, einen Termin für den Ausweis zu wählen.', 'Als Bürger ansehen')}
-${ansicht('Als Kommune', 'Neun Beschäftigte von Musterstadt zum Durchwechseln. Das Bürgerbüro sieht Fragen, die Kämmerei nur Zahlungen. Alles andere bleibt gesperrt.', 'kommune', 'Startseite von Alex Muster im Bürgerbüro: zwei Fragen warten auf eine Antwort.', 'Als Kommune ansehen')}
+${ansicht('Als Kommune', 'Zwölf Beschäftigte von Musterstadt zum Durchwechseln. Das Bürgerbüro sieht Fragen und Fundsachen, das Steueramt die Hunde, die Kämmerei nur Zahlungen. Alles andere bleibt gesperrt.', 'kommune', 'Startseite von Alex Muster im Bürgerbüro: Fragen, ein Parkausweis und eine Fundsache warten.', 'Als Kommune ansehen')}
 </section>
 
 <section class="flaeche" id="ablauf" aria-labelledby="ablauf-titel"><div class="breite geteilt">
@@ -142,15 +142,18 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <p>Stand: ${sicher(s.stand)}. Bisher arbeitet keine Kommune mit der Plattform.</p>
 <ol class="etappen">
 <li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten zum Ausprobieren. Sie zeigen:</p><ul>
-<li>Auskunft zu 19 Anliegen, mit Suche und Themen</li>
+<li>Auskunft zu 25 Anliegen, mit Suche und Themen</li>
 <li>Fragen und Antworten zwischen Bürgern und Amt</li>
 <li>Termine und ein nachgestelltes Videogespräch</li>
 <li>Mängel in der Stadt melden und beheben</li>
+<li>Bewohnerparkausweis, Sperrmüll, Hundesteuer und Urkunden beantragen</li>
+<li>Verlorenes im Fundbüro wiederfinden</li>
+<li>Befragungen, mit nachgestelltem Ausweis</li>
 <li>Zuschuss für Vereine, vom Antrag bis zum Nachweis</li>
-<li>eigene Ansichten für neun Beschäftigte der Kommune</li>
+<li>eigene Ansichten für zwölf Beschäftigte der Kommune</li>
 </ul></li>
-<li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
-<li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und echte Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
+<li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Echte Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
+<li><h3 class="kern-heading-medium">Später geplant</h3><p>Weitere Anträge, interne Abläufe der Ämter und echte Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
 </ol>
 </section>
 

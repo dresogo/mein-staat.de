@@ -1,44 +1,86 @@
-# mein-staat.de
+<img src="docs/bilder/kopf.svg" width="100%" alt="mein-staat.de: Wir wollen keinen anderen Staat, sondern einen besseren.">
 
-Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Antrag bearbeiten: stellen, prüfen, nachfragen, entscheiden, auszahlen.
+Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Vorgang bearbeiten: fragen, Termin buchen, beantragen, prüfen, entscheiden, auszahlen.
 
-**Privates Hobbyprojekt, kein Angebot einer Behörde.** Bisher arbeitet keine Kommune damit.
+[Ausprobieren](#ausprobieren) · [Stand](#stand) · [Mitarbeiten](#mitarbeiten) · [Aufbau](#aufbau) · [Sicherheit](#sicherheit) · [Lizenz](#lizenz)
+
+> [!IMPORTANT]
+> **Privates Hobbyprojekt, kein Angebot einer Behörde.** Bisher arbeitet keine Kommune damit. Echte Anträge stellst du bei deiner Gemeinde.
 
 | Angemeldet als Bürger | Angemeldet als Kommune |
 | --- | --- |
-| ![Angemeldet als Bürger: Übersicht mit offenen Aufgaben und Vorgängen](webseite/bilder/beispiel-buerger.png) | ![Angemeldet als Kommune: Fragen, die im Bürgerbüro auf eine Antwort warten](webseite/bilder/beispiel-kommune.png) |
+| ![Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die nächste Aufgabe, einen Termin für den Ausweis zu wählen](webseite/bilder/beispiel-buerger.png) | ![Startseite des Bürgerbüros: zwei Fragen warten auf eine Antwort](webseite/bilder/beispiel-kommune.png) |
 
 ## Worum es geht
 
 Die meisten kommen wegen weniger Dinge zum Amt: Auto, Ausweis, Führungszeugnis, Umzug. Oft ist schon unklar, wer zuständig ist und was man mitbringen muss. Hier sollen Auskunft, Fragen, Termine und Anträge an einem Ort liegen, und beide Seiten sehen, wer gerade dran ist.
 
-Die häufigsten Anliegen kommen zuerst. Wo es einen amtlichen Onlinedienst gibt, wird er verlinkt und nicht nachgebaut. Danach folgen Mängelmeldungen, der Bewohnerparkausweis und weitere Anträge, interne Abläufe der Ämter und Videogespräche.
+Die häufigsten Anliegen kommen zuerst. Wo es einen amtlichen Onlinedienst gibt, wird er verlinkt und nicht nachgebaut.
+
+So läuft zum Beispiel ein Zuschuss für einen Verein:
+
+```mermaid
+sequenceDiagram
+    participant V as Verein
+    participant S as Sachbearbeitung
+    participant L as Leitung
+    participant K as Kämmerei
+    V->>S: Antrag mit Unterlagen
+    S-->>V: Rückfrage, wenn etwas fehlt
+    V-->>S: Antwort
+    S->>L: Vorschlag zur Entscheidung
+    L->>V: Bescheid (hier: bewilligt)
+    L->>K: Freigabe der Zahlung
+    K->>V: Auszahlung
+    V->>S: Nachweis über die Ausgaben
+    S->>V: Abschluss
+```
 
 ## Stand
 
-- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für 19 Anliegen nach Themen, getrennte Sichten für Privates, Verein und neun Rollen in der Kommune, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch, Mängelmeldungen und den Vereinszuschuss. Es gibt keine echte Anmeldung. Personen, Vorgänge, Suchzahlen und Förderregeln sind erfunden, die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
-- **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
+Am 31. Dezember 2026 ist die Webseite gebaut, aber noch nicht online.
+
+| In den Beispielkonten fertig | Was es gibt |
+| --- | --- |
+| Wegweiser | Auskunft zu 19 Anliegen, mit Suche und Themen |
+| Fragen | Nachrichten zwischen Bürgern und Amt, in beide Richtungen |
+| Termine | buchen und verwalten, Videogespräch nur nachgestellt |
+| Mängel melden | jede Meldung geht an das zuständige von vier Fachämtern |
+| Vereinszuschuss | vom Antrag bis zum Nachweis |
+| Eigene Ansichten | Privatperson oder Verein, dazu neun Beschäftigte der Kommune |
+
+**Fehlt noch:** Anmeldung, Server und Datenbank für echte Vorgänge. Erst damit lassen sich echte Anträge bearbeiten.
+
+**Geplant:** Als Nächstes kommt der Bewohnerparkausweis, danach weitere Anträge, interne Abläufe der Ämter und echte Videogespräche.
+
+Die Beispielkonten laufen im Browser und verschicken nichts. Personen, Vorgänge, Suchzahlen und Förderregeln darin sind erfunden. Die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
 
 ## Ausprobieren
 
-Gebraucht wird [Node.js](https://nodejs.org/) ab Version 22.24 oder 24.24. Ältere haben bekannte Lücken.
+Gebraucht wird [Node.js](https://nodejs.org/) ab Version 22.24, 24.24 oder 26.15. Ältere haben bekannte Lücken.
 
-```
+```sh
 git clone https://github.com/dresogo/mein-staat.de.git
 cd mein-staat.de
 npm ci
 npm run ansehen
 ```
 
-Danach läuft die Seite unter http://localhost:8080, die Beispielkonten unter http://localhost:8080/beispiel-buerger.html und http://localhost:8080/beispiel-kommune.html.
+Danach laufen auf deinem Rechner:
+
+- die Startseite: http://localhost:8080
+- das Beispielkonto für Bürger: http://localhost:8080/beispiel-buerger.html
+- das Beispielkonto für die Kommune: http://localhost:8080/beispiel-kommune.html
+
+Stell als Kim Beispiel eine Frage und beantworte sie danach als Musterstadt. Beide Konten teilen sich den Stand im selben Browser.
 
 ## Mitarbeiten
 
 **Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
 
-Wer kein GitHub nutzt, schreibt über „Kritik am Projekt“ auf der Webseite, auch ohne Namen.
+Sobald die Webseite online ist, geht Kritik am Projekt dort auch ohne GitHub und ohne Namen. Vorschläge an den Staat haben ein eigenes Formular. Sie werden gesammelt, gehen zurzeit aber an keine Behörde.
 
-**Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
+**Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben, sobald sie online ist. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
 
 | Rolle | Aufgabe | Zeit pro Woche, geschätzt |
 | --- | --- | --- |
@@ -59,15 +101,33 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 
 ## Aufbau
 
-- `beispiel/`: die beiden Beispielkonten. Die Regeln stehen in `beispiel/src/konten.ts` (wer was sieht), `beispiel/src/wegweiser.ts` (Anliegen, Suche, erlaubte Links), `beispiel/src/termine.ts` (freie Termine), `beispiel/src/anfrage.ts` (Fragen), `beispiel/src/mangel.ts` (Mängel, aufgebaut wie Open311 und Klarschiff) und `beispiel/src/zuschuss.ts` (Vereinszuschuss).
-- `webseite/`: Startseite, Impressum, Datenschutz
-- `bewerbung.ts`, `kritik.ts`: Ablauf und Grenzen der Formulare für Bewerbung, Kritik und Vorschläge an den Staat
-- `server.ts`, `post.ts`: Webserver und E-Mail-Versand
-- `SECURITY.md`: wie man Sicherheitslücken meldet
-- `seite.config.ts`: Adresse, Betreiber, Hoster und Löschfristen
-- `laufzeit.ts`: welche Versionen von Node.js sicher genug sind
-- `betrieb/`: Vorlagen für einen eigenen Server
-- `test/`: Prüfungen, darunter `test/angriffe.ts` mit nachgestellten Angriffen
+| Ort | Inhalt |
+| --- | --- |
+| `beispiel/` | die beiden Beispielkonten |
+| `webseite/` | Startseite, Impressum, Datenschutz und die Texte der Formulare |
+| `server.ts`, `post.ts` | Webserver und E-Mail-Versand |
+| `bewerbung.ts`, `kritik.ts` | Ablauf und Grenzen der Formulare für Bewerbung, Kritik und Vorschläge an den Staat |
+| `seite.config.ts` | Adresse, Betreiber, Hoster und Löschfristen |
+| `laufzeit.ts` | welche Versionen von Node.js sicher genug sind |
+| `betrieb/` | Vorlagen für einen eigenen Server |
+| `test/` | Prüfungen, darunter `test/angriffe.ts` mit nachgestellten Angriffen |
+
+<details>
+<summary>Wo die Regeln der Beispielkonten stehen</summary>
+
+| Datei in `beispiel/src/` | Regelt |
+| --- | --- |
+| `konten.ts` | wer was sieht |
+| `wegweiser.ts` | Anliegen, Suche, erlaubte Links |
+| `anfrage.ts` | Fragen und Nachrichten |
+| `termine.ts` | freie Termine |
+| `mangel.ts` | Mängel, aufgebaut wie Open311 und Klarschiff |
+| `zuschuss.ts` | Vereinszuschuss |
+
+</details>
+
+<details>
+<summary>Alle Befehle</summary>
 
 | Befehl | Was passiert |
 | --- | --- |
@@ -79,7 +139,15 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `npm run angriffstest` | probiert bekannte Angriffe auf dem eigenen Rechner aus |
 | `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |
 
+</details>
+
 Wie die Seite auf den Server kommt, steht in der [Anleitung für Hetzner](docs/veroeffentlichen.md).
+
+## Sicherheit
+
+Bitte melde Sicherheitslücken nicht als öffentliches Issue, sondern so, wie es in [SECURITY.md](SECURITY.md) steht. Dort stehen auch die Regeln für neuen Code.
+
+Bei jedem Pull Request und einmal am Tag prüft GitHub den Code. Dabei laufen die Tests, die nachgestellten Angriffe und ein Abgleich der Paketsignaturen.
 
 ## Gestaltung
 

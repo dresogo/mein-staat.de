@@ -8,11 +8,12 @@ import { seite, type Zustand } from '../beispiel/src/seiten.ts';
 
 const H = '2027-01-08'; // ein Freitag
 const ids = (t: string) => suche(EINTRAEGE, t).map((e) => e.id);
-const zustand = (o: Pick<Zustand, 'geaendert'>): Zustand => ({ antraege: [], maengel: [], anfragen: beispielAnfragen(H), felder: {}, anlagen: [], suchen: beispielSuchen(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], zeiten: standardZeiten(), ...o });
+const zustand = (o: Pick<Zustand, 'geaendert'>): Zustand => ({ antraege: [], maengel: [], anfragen: beispielAnfragen(H), auftraege: [], funde: [], befragungen: [], stimmen: { teilnahme: {}, urne: {} }, nachweis: [], felder: {}, anlagen: [], suchen: beispielSuchen(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], zeiten: standardZeiten(), ...o });
 
 test('Alltagssprache führt zum richtigen Anliegen', () => {
   for (const [wort, id] of [['Auto ummelden', 'kfz'], ['neuer Personalausweis', 'ausweis'], ['Perso verloren', 'ausweis'], ['FÜHRUNGSZEUGNIS', 'fuehrungszeugnis'], ['fuehrerschein', 'fuehrerschein'], ['Wohnung anmelden', 'umzug'], ['Ich möchte eine Geburtsurkunde beantragen', 'urkunde'], ['Rentenantrag', 'rente'], ['Steuererklärung', 'steuer'], ['Hund gestorben', 'hund-ab'], ['Straßenfest', 'veranstaltung'], ['Anwohnerparken', 'parken']]) assert.equal(ids(wort!)[0], id, wort);
-  assert.deepEqual(ids('Sperrmüll'), []);
+  for (const [wort, id] of [['Sperrmüll', 'sperrmuell'], ['Schlüssel verloren', 'fund-verloren'], ['Handy gefunden', 'fund-gefunden'], ['Heiratsurkunde', 'urkunde-ehe'], ['Sterbeurkunde', 'urkunde-sterbe'], ['Abstimmung', 'befragung'], ['Hund gefunden', 'hund-fund']]) assert.equal(ids(wort!)[0], id, wort);
+  assert.deepEqual(ids('Grünschnitt'), []);
   assert.deepEqual(ids('beantragen'), [], 'reine Füllwörter finden nichts');
   assert.deepEqual(ids('<b>'), []);
 });
@@ -38,13 +39,13 @@ test('Gezählt werden Wörter, keine persönlichen Angaben', () => {
   for (const t of ['kim@beispiel.test', 'Ausweis L01X00T47', 'Mein Nachbar Kim Beispiel parkt falsch', '  ', 'x'.repeat(41)]) assert.equal(zaehle(s, t), s, t);
 });
 test('Zugeordnete Wörter und neue Seiten finden Bürger sofort', () => {
-  assert.deepEqual(ohneTreffer(EINTRAEGE, beispielSuchen()).map((x) => x.wort), ['sperrmüll', 'nummernschild']);
-  const neu = ausEntwurf({ was: 'Sperrmüll', kurz: 'Zweimal im Jahr.', unterlagen: 'Adresse\n\n Liste ', gut: '', stelle: 'Bürgerbüro', adresse: '', worte: 'sofa, schrank', lage: 'wohnen' }, undefined, EINTRAEGE, H);
-  assert.deepEqual([neu.id, neu.unterlagen, neu.worte, neu.thema], ['sperrmuell', ['Adresse', 'Liste'], ['sofa', 'schrank'], 'Etwas anderes']);
+  assert.deepEqual(ohneTreffer(EINTRAEGE, beispielSuchen()).map((x) => x.wort), ['grünschnitt', 'nummernschild']);
+  const neu = ausEntwurf({ was: 'Grünschnitt', kurz: 'Zweimal im Jahr.', unterlagen: 'Adresse\n\n Liste ', gut: '', stelle: 'Bürgerbüro', adresse: '', worte: 'hecke, laub', lage: 'wohnen' }, undefined, EINTRAEGE, H);
+  assert.deepEqual([neu.id, neu.unterlagen, neu.worte, neu.thema], ['gruenschnitt', ['Adresse', 'Liste'], ['hecke', 'laub'], 'Etwas anderes']);
   const alle = alleEintraege([neu, { ...EINTRAEGE[0]!, worte: [...EINTRAEGE[0]!.worte, 'nummernschild'] }]);
   assert.equal(alle.length, EINTRAEGE.length + 1);
   assert.equal(ohneTreffer(alle, beispielSuchen()).length, 0);
-  assert.equal(ausEntwurf({ ...alsEntwurf(neu) }, undefined, alle, H).id, 'sperrmuell-2');
+  assert.equal(ausEntwurf({ ...alsEntwurf(neu) }, undefined, alle, H).id, 'gruenschnitt-2');
 });
 test('Bearbeiten behält Kennung und Zuständigkeit, Fehler werden benannt', () => {
   const kfz = EINTRAEGE[0]!;
@@ -82,5 +83,5 @@ test('An bundesweiten Feiertagen gibt es keine Termine und keine Fristen', () =>
 });
 test('Die Angabe am Anliegen verspricht nicht mehr, als hier geht', () => {
   const art = (id: string) => artVon(EINTRAEGE.find((e) => e.id === id)!);
-  assert.deepEqual(['zuschuss', 'mangel', 'ausweis', 'kfz', 'hund-fund'].map(art), ['hier', 'hier', 'termin', 'amt', 'info']);
+  assert.deepEqual(['zuschuss', 'mangel', 'parken', 'befragung', 'ausweis', 'kfz', 'hund-fund'].map(art), ['hier', 'hier', 'hier', 'hier', 'termin', 'amt', 'info']);
 });

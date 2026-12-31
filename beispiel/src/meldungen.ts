@@ -15,7 +15,7 @@ const OEFFENTLICH = { IN_PROCESS: STAND.inArbeit, PROCESSED: STAND.behoben, REJE
 const box = (titel: string, inhalt: Html) => html`<section class="aufgabe"><h2 class="kern-heading-medium">${titel}</h2>${inhalt}</section>`;
 const auch = (n: number) => (n === 0 ? '' : n === 1 ? 'Eine weitere Person hat das auch gemeldet.' : `${n} weitere Personen haben das auch gemeldet.`);
 
-function auswahl(z: Zustand, f: Fehler[], id: string, name: string, optionen: [string, string][]): Html {
+export function auswahl(z: Zustand, f: Fehler[], id: string, name: string, optionen: [string, string][]): Html {
   const x = f.find((e) => e.feld === id);
   return html`<div class="kern-form-input${x && ' kern-form-input--error'}"><label class="kern-label" for="${id}">${name}</label>
     <div class="kern-form-input__select-wrapper"><select class="kern-form-input__select" id="${id}" name="${id}" ${x && new Html(`aria-invalid="true" aria-describedby="${id}-fehler"`)}><option value="">Bitte wählen</option>${optionen.map(([w, t]) => html`<option value="${w}" ${z.felder[id] === w && 'selected'}>${t}</option>`)}</select></div>

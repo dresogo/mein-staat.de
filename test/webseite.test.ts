@@ -92,6 +92,6 @@ test('beide Beispielkonten sind Teil der Webseite und als Beispiel erkennbar', (
 test('die Zahlen auf der Startseite stimmen mit den Beispielkonten überein', () => {
   const html = readFileSync(join(baue(voll), 'index.html'), 'utf8');
   assert.match(html, new RegExp(`Auskunft zu ${EINTRAEGE.length} Anliegen`));
-  assert.equal(Object.keys(ROLLEN).length, 9, 'Startseite und README nennen neun Beschäftigte');
-  assert.match(html, /Neun Beschäftigte/); assert.match(html, /für neun Beschäftigte/);
+  assert.equal(Object.keys(ROLLEN).length, 12, 'Startseite und README nennen zwölf Beschäftigte');
+  assert.match(html, /Zwölf Beschäftigte/); assert.match(html, /für zwölf Beschäftigte/);
 });

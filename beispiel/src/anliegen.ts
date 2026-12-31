@@ -4,6 +4,7 @@ import { EIGENER_VEREIN, alsDatum, datum, type Fehler } from './zuschuss.ts';
 import { terminText, type Anfrage } from './anfrage.ts';
 import { ARTEN, GRUPPEN, LAGEN, adressName, alleEintraege, amtlicheAdresse, artVon, ohneTreffer, passtZu, suche, veraltet, type Eintrag, type Gruppe } from './wegweiser.ts';
 import { freieTage, TAGE, UHRZEITEN } from './termine.ts';
+import { LEISTUNGEN, istLeistung } from './leistung.ts';
 import { DATEI, fehlerliste, feld, hinweis, knopf, kopf, link, nichtGefunden, type Zustand } from './seiten.ts';
 
 const zurueck = html`<p><a class="kern-link" href="#anliegen">Zurück zu allen Anliegen</a></p>`;
@@ -53,6 +54,15 @@ export function gruppe(z: Zustand, id: string): Html {
   return html`${zurueck}${kopf(GRUPPEN[id as Gruppe], 'Diese Anliegen betreffen Sie am ehesten. Alle anderen finden Sie weiter über Suche und Themen.')}${fuerGruppe(z, id as Gruppe)}${nichtDabei()}`;
 }
 
+/** Womit ein Anliegen in dieser Webapp weitergeht. Der Zuschuss steht gesondert, weil ihn nur der Verein beantragt. */
+function dorthin(antrag: string): [string, string][] {
+  if (antrag === 'mangel') return [['Mangel melden', 'mangel'], ['Was schon gemeldet ist', 'meldungen']];
+  if (antrag === 'fundsachen') return [['Abgegebene Sachen ansehen', 'fundsachen']];
+  if (antrag === 'befragungen') return [['Befragungen ansehen', 'befragungen']];
+  const l = antrag.split('-')[0]!;
+  return istLeistung(l) ? [[LEISTUNGEN[l].titel, `antrag-${antrag}`]] : [];
+}
+
 export function anliegenSeite(z: Zustand, id: string): Html {
   const e = finde(z, id);
   if (!e) return nichtGefunden();
@@ -63,7 +73,7 @@ export function anliegenSeite(z: Zustand, id: string): Html {
       ${e.gut && html`<section><h2 class="kern-heading-medium">Gut zu wissen</h2><p class="kern-body">${e.gut}</p></section>`}
       <p class="neben">${e.eigen ? `Von Musterstadt zuletzt geändert am ${datum(e.geprueft)}. Musterstadt ist erfunden.` : `Anhand öffentlicher Quellen geprüft am ${datum(e.geprueft)}. Im Einzelfall kann Ihre Gemeinde mehr verlangen.`}</p>
     </div><aside class="feld-blau"><h2 class="kern-heading-medium">Zuständig</h2><p>${e.stelle}</p>
-      ${e.antrag === 'mangel' ? html`${link('Mangel melden', 'mangel')}${link('Was schon gemeldet ist', 'meldungen')}` : e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein. Sie dürfen für den ${EIGENER_VEREIN} handeln.</p>${link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
+      ${e.antrag && e.antrag !== 'zuschuss' ? dorthin(e.antrag).map(([name, ziel]) => link(name, ziel)) : e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein. Sie dürfen für den ${EIGENER_VEREIN} handeln.</p>${link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
       ${e.thema ? html`${link('Termin buchen', `termin-${e.id}`)}${link('Frage stellen', `frage-${e.id}`)}` : !e.antrag && html`<p class="hell">Musterstadt entscheidet darüber nicht und bietet dafür keine Termine an.</p>`}
       ${adresse && html`<a class="kern-btn kern-btn--primary" href="${adresse}" rel="noreferrer"><span class="kern-label">Weiter zu ${adressName(adresse)}</span></a><p class="hell">Der Link führt zu einer echten Seite des Staates.</p>`}</aside></div>`;
 }

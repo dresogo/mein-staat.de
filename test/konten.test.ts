@@ -5,15 +5,17 @@ import { FACHAMT_ZU, ROLLEN, istFachamt, darfBereich, leseWechsel, rolleImAntrag
 import { beispielAnfragen } from '../beispiel/src/anfrage.ts';
 import { EIGENER_VEREIN, beispiele } from '../beispiel/src/zuschuss.ts';
 import { beispielMaengel, handle, oeffentlich } from '../beispiel/src/mangel.ts';
+import { LEISTUNGEN, beispielAuftraege, beispielFunde, neuerAuftrag, abholtage } from '../beispiel/src/leistung.ts';
+import { beispielBefragungen, beispielStimmen, stimmeAb } from '../beispiel/src/befragung.ts';
 import { LAGEN, beispielSuchen } from '../beispiel/src/wegweiser.ts';
 import { standardZeiten } from '../beispiel/src/termine.ts';
 
 const H = '2027-01-08';
-const zustand = (o: { fuer?: Fuer; rolle?: Amtsrolle; ausgeblendet?: string[] } = {}): Zustand => ({ antraege: beispiele(H), anfragen: beispielAnfragen(H), maengel: beispielMaengel(H), felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], ...o });
+const zustand = (o: { fuer?: Fuer; rolle?: Amtsrolle; ausgeblendet?: string[] } = {}): Zustand => ({ antraege: beispiele(H), anfragen: beispielAnfragen(H), maengel: beispielMaengel(H), auftraege: beispielAuftraege(H), funde: beispielFunde(H), befragungen: beispielBefragungen(H), stimmen: beispielStimmen(), nachweis: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], ...o });
 const buerger = (fuer: Fuer, wo: string) => seite(zustand({ fuer }), 'buerger', wo, [], H).text;
 const amt = (rolle: Amtsrolle, wo: string) => seite(zustand({ rolle }), 'kommune', wo, [], H).text;
 const alle = Object.keys(ROLLEN) as Amtsrolle[];
-const BEREICHE = ['start', 'vorgaenge', 'haushalt', 'einstellungen', 'termine', 'anliegen', 'seite-neu', 'seite-kfz'];
+const BEREICHE = ['start', 'vorgaenge', 'haushalt', 'einstellungen', 'termine', 'anliegen', 'seite-neu', 'seite-kfz', 'befragung-neu'];
 const z = zustand();
 
 test('Gesperrt klingt genau wie nicht vorhanden', () => {
@@ -32,8 +34,8 @@ test('Jede Rolle öffnet nur ihre Bereiche, auch über die Adresszeile', () => {
   for (const r of alle) assert.doesNotMatch(amt(r, 'constructor'), /undefined/);
 });
 test('Listen verlinken nur Vorgänge, die sich mit derselben Rolle öffnen lassen', () => {
-  for (const r of alle) for (const wo of BEREICHE) for (const [, id] of amt(r, wo).matchAll(/href="#((?:vf|fr|mm)-\d+)"/g)) assert.doesNotMatch(amt(r, id!), /Nicht gefunden/, `${r} ${wo} ${id}`);
-  for (const f of ['ich', 'verein'] as const) for (const wo of ['start', 'vorgaenge', 'anliegen', 'mangel', 'meldungen']) for (const [, id] of buerger(f, wo).matchAll(/href="#((?:vf|fr|mm)-\d+)"/g)) assert.doesNotMatch(buerger(f, id!), /Nicht gefunden/, `${f} ${id}`);
+  for (const r of alle) for (const wo of BEREICHE) for (const [, id] of amt(r, wo).matchAll(/href="#((?:vf|fr|mm|an|bf)-\d+)"/g)) assert.doesNotMatch(amt(r, id!), /Nicht gefunden/, `${r} ${wo} ${id}`);
+  for (const f of ['ich', 'verein'] as const) for (const wo of ['start', 'vorgaenge', 'anliegen', 'mangel', 'meldungen', 'befragungen']) for (const [, id] of buerger(f, wo).matchAll(/href="#((?:vf|fr|mm|an|bf)-\d+)"/g)) assert.doesNotMatch(buerger(f, id!), /Nicht gefunden/, `${f} ${id}`);
 });
 test('Namen und Vorhaben tauchen nirgends auf, wo sie nicht hingehören', () => {
   const zwecke = z.antraege.map((a) => a.zweck);
@@ -87,4 +89,55 @@ test('Das Amt sieht den Antrag vor der Entscheidung, bei fehlenden Unterlagen ko
   folge(amt('foerderung', 'vf-012'), 'Antrag', 'Automatische Vorprüfung', 'Rückfrage an den Verein stellen', 'Entscheidung vorschlagen');
   folge(amt('leitung', 'vf-013'), 'Antrag', 'Bescheid freigeben');
   folge(amt('tiefbau', 'mm-018'), 'Meldung', 'Wie ist der Stand?');
+});
+
+test('Anträge: Jedes Amt sieht nur seine, Fremde und Vereine gar keine', () => {
+  const weg = amt('foerderung', 'vf-999');
+  for (const a of z.auftraege) {
+    for (const f of ['ich', 'verein'] as const) assert.equal(buerger(f, a.id), weg, `${f} ${a.id}`);
+    for (const r of alle) {
+      const zustaendig = LEISTUNGEN[a.leistung].amt === r;
+      assert.equal(amt(r, a.id) === weg, !zustaendig, `${r} ${a.id}`);
+      for (const wo of BEREICHE) assert.equal(amt(r, wo).includes(`#${a.id}"`), zustaendig && (wo === 'start' || wo === 'vorgaenge'), `${r} ${wo} ${a.id}`);
+    }
+  }
+  for (const a of z.auftraege.filter((x) => x.leistung === 'hundan')) for (const r of alle.filter((x) => x !== 'steuer')) for (const wo of BEREICHE) assert.ok(!amt(r, wo).includes(a.angaben['hund']!), `Steuergeheimnis ${r} ${wo}`);
+});
+test('Der Bauhof bekommt zum Sperrmüll die Anschrift, aber keinen Namen', () => {
+  const a = z.auftraege.find((x) => x.leistung === 'sperrmuell')!;
+  for (const wo of ['start', 'vorgaenge', a.id]) { assert.ok(amt('bauhof', wo).includes(a.angaben['anschrift']!)); assert.ok(!amt('bauhof', wo).includes(a.wer), wo); }
+});
+test('Woran man eine Fundsache erkennt, sieht nur das Fundbüro', () => {
+  const orte = ['start', 'vorgaenge', 'anliegen', 'fundsachen', 'a-fund-verloren', ...z.funde.flatMap((x) => [x.id, `antrag-anspruch-${x.id}`])];
+  for (const x of z.funde) for (const wo of orte) for (const f of ['ich', 'verein'] as const) assert.ok(!buerger(f, wo).includes(x.merkmal), `${wo} ${x.id}`);
+  for (const x of z.funde) for (const r of alle) assert.equal(amt(r, 'vorgaenge').includes(x.merkmal), r === 'buero', r);
+  // Auch wer die Sache beansprucht, sieht nicht, was das Amt vermerkt hat.
+  const zu = zustand(); const n = neuerAuftrag('anspruch', { merkmal: 'Weiß nicht', verloren: H }, [], zu.auftraege, H, undefined, { fund: 'fs-001' });
+  zu.auftraege.push(n);
+  assert.doesNotMatch(seite(zu, 'buerger', n.id, [], H).text, /Leuchtturm/); assert.match(seite(zu, 'kommune', n.id, [], H).text, /Leuchtturm/);
+});
+test('Anträge gehören der Person: Für den Verein gibt es kein Formular, Urkunden erst nach dem Ausweis', () => {
+  for (const id of Object.keys(LEISTUNGEN)) { const wo = `antrag-${id}${id === 'anspruch' ? '-fs-001' : ''}`; assert.doesNotMatch(buerger('verein', wo), /<form/, wo); assert.equal(/<form/.test(buerger('ich', wo)), id !== 'urkunde', wo); }
+  assert.match(buerger('ich', 'antrag-urkunde-1'), /Weiter mit dem Ausweis/);
+  const zu = zustand(); zu.nachweis = ['urkunde'];
+  assert.match(seite(zu, 'buerger', 'antrag-urkunde-1', [], H).text, /id="leistung"/);
+  zu.nachweis = ['anmelden', 'bf-003']; assert.doesNotMatch(seite(zu, 'buerger', 'antrag-urkunde-1', [], H).text, /<form/, 'eine Bestätigung gilt nur für ihren Zweck');
+  for (const wo of ['antrag-constructor', 'antrag-anspruch', 'antrag-anspruch-fs-999', 'antrag-']) assert.match(buerger('ich', wo), /Nicht gefunden/, wo);
+});
+test('Befragungen: Das Amt sieht weder Namen noch Zwischenergebnis, andere Rollen nichts', () => {
+  const zu = zustand({ rolle: 'beteiligung' }); const b = zu.befragungen[0]!;
+  zu.stimmen = stimmeAb(b, zu.stimmen, 'Kim Beispiel', 0, true, H);
+  for (const wo of ['start', b.id]) assert.doesNotMatch(seite(zu, 'kommune', wo, [], H).text, /Kim|Stimmen<|data-breite| %/);
+  assert.match(seite(zu, 'kommune', b.id, [], H).text, /413/);
+  assert.match(seite({ ...zu, felder: { 'b-wahl': '0' } }, 'buerger', b.id, [], H).text, /ist gezählt/);
+  assert.doesNotMatch(seite(zu, 'buerger', b.id, [], H).text, /b-wahl|data-breite/);
+  for (const x of z.befragungen) for (const r of alle) assert.equal(/Nicht gefunden/.test(amt(r, x.id)), !(r === 'beteiligung' && x.ebene === 'stadt'), `${r} ${x.id}`);
+  assert.doesNotMatch(buerger('verein', b.id), /ausweis"|b-wahl/);
+});
+test('Eingaben aus Anträgen und Fundsachen werden maskiert', () => {
+  const zu = zustand(); const boese = '<img src=x onerror=alert(1)>';
+  zu.auftraege.push(neuerAuftrag('sperrmuell', { was: boese, anschrift: boese, tag: abholtage(H)[0]! }, [], zu.auftraege, H));
+  zu.funde[0]!.was = boese; zu.befragungen[0]!.frage = boese;
+  for (const wo of ['an-016', 'vorgaenge', 'fundsachen', 'befragungen', 'start']) assert.doesNotMatch(seite(zu, 'buerger', wo, [], H).text, /<img/, wo);
+  zu.rolle = 'bauhof'; for (const wo of ['an-016', 'vorgaenge', 'start']) assert.doesNotMatch(seite(zu, 'kommune', wo, [], H).text, /<img/, wo);
 });
