@@ -64,7 +64,7 @@ export function anliegenSeite(z: Zustand, id: string): Html {
       <p class="neben">${e.eigen ? `Von Musterstadt zuletzt geändert am ${datum(e.geprueft)}. Musterstadt ist erfunden.` : `Anhand öffentlicher Quellen geprüft am ${datum(e.geprueft)}. Im Einzelfall kann Ihre Gemeinde mehr verlangen.`}</p>
     </div><aside class="feld-blau"><h2 class="kern-heading-medium">Zuständig</h2><p>${e.stelle}</p>
       ${adresse && html`<a class="kern-btn kern-btn--primary" href="${adresse}" rel="noreferrer"><span class="kern-label">${adressName(adresse)}</span></a><p class="hell">Der Link führt zu einer echten Seite des Staates.</p>`}
-      ${e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein. Sie dürfen für den ${EIGENER_VEREIN} handeln.</p>${link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
+      ${e.antrag === 'mangel' ? html`${link('Mangel melden', 'mangel')}${link('Was schon gemeldet ist', 'meldungen')}` : e.antrag && (z.fuer === 'verein' ? link(angefangen ? 'Antrag fortsetzen' : 'Zuschuss beantragen', e.antrag) : html`<p>Den Antrag stellt ein Verein. Sie dürfen für den ${EIGENER_VEREIN} handeln.</p>${link('Für den Verein beantragen', `als-verein/${e.antrag}`)}`)}
       ${e.thema ? html`${link('Termin buchen', `termin-${e.id}`)}${link('Frage stellen', `frage-${e.id}`)}` : !e.antrag && html`<p class="hell">Musterstadt entscheidet darüber nicht und bietet dafür keine Termine an.</p>`}</aside></div>`;
 }
 

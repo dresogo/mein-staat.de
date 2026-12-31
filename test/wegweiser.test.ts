@@ -7,7 +7,7 @@ import { seite, type Zustand } from '../beispiel/src/seiten.ts';
 
 const H = '2027-01-08'; // ein Freitag
 const ids = (t: string) => suche(EINTRAEGE, t).map((e) => e.id);
-const zustand = (o: Pick<Zustand, 'geaendert'>): Zustand => ({ antraege: [], anfragen: beispielAnfragen(H), felder: {}, anlagen: [], suchen: beispielSuchen(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], zeiten: standardZeiten(), ...o });
+const zustand = (o: Pick<Zustand, 'geaendert'>): Zustand => ({ antraege: [], maengel: [], anfragen: beispielAnfragen(H), felder: {}, anlagen: [], suchen: beispielSuchen(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], zeiten: standardZeiten(), ...o });
 
 test('Alltagssprache führt zum richtigen Anliegen', () => {
   for (const [wort, id] of [['Auto ummelden', 'kfz'], ['neuer Personalausweis', 'ausweis'], ['Perso verloren', 'ausweis'], ['FÜHRUNGSZEUGNIS', 'fuehrungszeugnis'], ['fuehrerschein', 'fuehrerschein'], ['Wohnung anmelden', 'umzug'], ['Ich möchte eine Geburtsurkunde beantragen', 'urkunde'], ['Rentenantrag', 'rente'], ['Steuererklärung', 'steuer'], ['Hund gestorben', 'hund-ab'], ['Straßenfest', 'veranstaltung'], ['Anwohnerparken', 'parken']]) assert.equal(ids(wort!)[0], id, wort);

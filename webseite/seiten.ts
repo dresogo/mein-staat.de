@@ -139,9 +139,9 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <h2 class="kern-heading-large" id="stand-titel">So weit ist das Projekt</h2>
 <p>Stand: ${sicher(s.stand)}. Bisher arbeitet keine Kommune mit der Plattform.</p>
 <ol class="etappen">
-<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für 18 Anliegen nach Themen, getrennte Sichten für Privates, Verein und fünf Rollen in der Kommune, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss.</p></li>
+<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für 19 Anliegen nach Themen, getrennte Sichten für Privates, Verein und neun Rollen in der Kommune, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch, Mängelmeldungen und den Vereinszuschuss.</p></li>
 <li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
-<li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes Mängel melden und der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
+<li><h3 class="kern-heading-medium">Später geplant</h3><p>Als Nächstes der Bewohnerparkausweis, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
 </ol>
 </section>
 
