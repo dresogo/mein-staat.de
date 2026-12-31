@@ -9,7 +9,7 @@ Eine offene Webapp, in der Bürgerinnen, Bürger und Ämter denselben Vorgang be
 
 | Angemeldet als Bürger | Angemeldet als Kommune |
 | --- | --- |
-| ![Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die nächste Aufgabe, einen Termin für den Ausweis zu wählen](webseite/bilder/beispiel-buerger.png) | ![Startseite des Bürgerbüros: zwei Fragen warten auf eine Antwort](webseite/bilder/beispiel-kommune.png) |
+| ![Startseite von Kim Beispiel: oben die Suche nach einem Anliegen, darunter die nächste Aufgabe, einen Termin für den Ausweis zu wählen](webseite/bilder/beispiel-buerger.png) | ![Startseite des Bürgerbüros: Fragen, ein Parkausweis und eine Fundsache warten](webseite/bilder/beispiel-kommune.png) |
 
 ## Worum es geht
 
@@ -42,18 +42,21 @@ Am 31. Dezember 2026 ist die Webseite gebaut, aber noch nicht online.
 
 | In den Beispielkonten fertig | Was es gibt |
 | --- | --- |
-| Wegweiser | Auskunft zu 19 Anliegen, mit Suche und Themen |
+| Wegweiser | Auskunft zu 25 Anliegen, mit Suche und Themen |
 | Fragen | Nachrichten zwischen Bürgern und Amt, in beide Richtungen |
 | Termine | buchen und verwalten, Videogespräch nur nachgestellt |
 | Mängel melden | jede Meldung geht an das zuständige von vier Fachämtern |
+| Anträge | Bewohnerparkausweis, Sperrmüll, Hundesteuer und Urkunden, vom Antrag bis zum Bescheid |
+| Fundsachen | Fund melden, Liste ansehen, Verlorenes zurückholen |
+| Befragungen | mitmachen, Ergebnis lesen, als Stadt eine starten |
 | Vereinszuschuss | vom Antrag bis zum Nachweis |
-| Eigene Ansichten | Privatperson oder Verein, dazu neun Beschäftigte der Kommune |
+| Eigene Ansichten | Privatperson oder Verein, dazu zwölf Beschäftigte der Kommune |
 
-**Fehlt noch:** Anmeldung, Server und Datenbank für echte Vorgänge. Erst damit lassen sich echte Anträge bearbeiten.
+**Fehlt noch:** echte Anmeldung, Server und Datenbank für echte Vorgänge. Erst damit lassen sich echte Anträge bearbeiten.
 
-**Geplant:** Als Nächstes kommt der Bewohnerparkausweis, danach weitere Anträge, interne Abläufe der Ämter und echte Videogespräche.
+**Geplant:** weitere Anträge, interne Abläufe der Ämter und echte Videogespräche.
 
-Die Beispielkonten laufen im Browser und verschicken nichts. Personen, Vorgänge, Suchzahlen und Förderregeln darin sind erfunden. Die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
+Die Beispielkonten laufen im Browser und verschicken nichts. Ausweis und Zahlungen sind nachgestellt. Personen, Vorgänge, Suchzahlen, Gebühren und Förderregeln darin sind erfunden. Die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
 
 ## Ausprobieren
 
@@ -122,6 +125,9 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `anfrage.ts` | Fragen und Nachrichten |
 | `termine.ts` | freie Termine |
 | `mangel.ts` | Mängel, aufgebaut wie Open311 und Klarschiff |
+| `leistung.ts` | Parkausweis, Sperrmüll, Hundesteuer, Urkunden und Fundsachen |
+| `befragung.ts` | Befragungen, Stimmen und Ergebnisse |
+| `ausweis.ts` | nachgestellter Online-Ausweis |
 | `zuschuss.ts` | Vereinszuschuss |
 
 </details>
