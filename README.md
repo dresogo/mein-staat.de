@@ -16,7 +16,7 @@ Die häufigsten Anliegen kommen zuerst. Wo es einen amtlichen Onlinedienst gibt,
 
 ## Stand
 
-- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für elf häufige Anliegen, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss. Es gibt keine echte Anmeldung. Personen, Vorgänge, Suchzahlen und Förderregeln sind erfunden, die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
+- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen einen Wegweiser für 18 Anliegen nach Themen, getrennte Sichten für Privates, Verein und fünf Rollen in der Kommune, Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss. Es gibt keine echte Anmeldung. Personen, Vorgänge, Suchzahlen und Förderregeln sind erfunden, die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
 - **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
 
 ## Ausprobieren
@@ -59,7 +59,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 
 ## Aufbau
 
-- `beispiel/`: die beiden Beispielkonten. Die Regeln stehen in `beispiel/src/wegweiser.ts` (Anliegen, Suche, erlaubte Links), `beispiel/src/termine.ts` (freie Termine), `beispiel/src/anfrage.ts` (Fragen) und `beispiel/src/zuschuss.ts` (Vereinszuschuss).
+- `beispiel/`: die beiden Beispielkonten. Die Regeln stehen in `beispiel/src/konten.ts` (wer was sieht), `beispiel/src/wegweiser.ts` (Anliegen, Suche, erlaubte Links), `beispiel/src/termine.ts` (freie Termine), `beispiel/src/anfrage.ts` (Fragen) und `beispiel/src/zuschuss.ts` (Vereinszuschuss).
 - `webseite/`: Startseite, Impressum, Datenschutz
 - `bewerbung.ts`, `kritik.ts`: Ablauf und Grenzen der Formulare für Bewerbung, Kritik und Vorschläge an den Staat
 - `server.ts`, `post.ts`: Webserver und E-Mail-Versand

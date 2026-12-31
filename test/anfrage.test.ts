@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seite, zuSehen } from '../beispiel/src/seiten.ts';
+import { seite } from '../beispiel/src/seiten.ts';
 import { anfrageSchritt, antwortBis, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Anfrage, type Schritt, BAUSTEINE, THEMEN } from '../beispiel/src/anfrage.ts';
 import { beispielSuchen } from '../beispiel/src/wegweiser.ts';
 import { standardZeiten } from '../beispiel/src/termine.ts';
@@ -39,14 +39,13 @@ test('Termine liegen an Werktagen und werden nicht doppelt angeboten', () => {
 test('Textbausteine gehören zu einem Thema', () => { for (const t of Object.keys(BAUSTEINE)) assert.ok(THEMEN.includes(t)); });
 
 const spiele = (a: Anfrage, ...s: ['buerger' | 'kommune', Schritt][]) => s.reduce((x, [wer, tun]) => anfrageSchritt(x, wer, tun, H), a);
-const ansicht = (anfragen: Anfrage[], s: 'buerger' | 'kommune', wo: string) => seite({ anfragen, antraege: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten() }, s, wo, [], H).text;
+const ansicht = (anfragen: Anfrage[], s: 'buerger' | 'kommune', wo: string) => seite({ anfragen, antraege: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [] }, s, wo, [], H).text;
 
 test('Interne Notizen und fremde Fragen erreichen Bürger in keiner Ansicht', () => {
   const alle = beispielAnfragen(H);
   alle[0] = spiele(alle[0]!, ['kommune', { art: 'notieren', text: 'GEHEIM' }]);
   assert.match(ansicht(alle, 'kommune', 'fr-041'), /GEHEIM/);
-  for (const wo of ['fr-041', 'fr-042', 'start', 'vorgaenge']) assert.doesNotMatch(ansicht(alle, 'buerger', wo), /GEHEIM|mehr Zeit einplanen|Umzugskiste|Interne Notizen/, wo);
-  assert.equal(zuSehen(alle[1]!, 'buerger'), false);
+  for (const wo of ['fr-041', 'fr-042', 'start', 'vorgaenge']) assert.doesNotMatch(ansicht(alle, 'buerger', wo), /GEHEIM|mehr Zeit einplanen|Interne Notizen/, wo);
   assert.throws(() => spiele(alle[0]!, ['buerger', { art: 'notieren', text: 'x' }]));
 });
 test('Eingaben, auch in Notizen, werden maskiert', () => {

@@ -1,9 +1,10 @@
 // Fragen ans Amt mit Terminvergabe. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
-import { NAMEN, alsDatum, plusTage } from './zuschuss.ts';
+import { alsDatum, plusTage } from './zuschuss.ts';
 import { freieTage, standardZeiten, type Zeiten } from './termine.ts';
 
-export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Etwas anderes'];
+export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Hundesteuer', 'Verein und Veranstaltung', 'Etwas anderes'];
 export const ICH = 'Kim Beispiel';
+export const BUERO_PERSON = 'Alex Muster';
 export const BUERO = 'Bürgerbüro Musterstadt'; // Bürger schreiben ans Amt, nicht an einzelne Beschäftigte.
 
 export type Seite = 'buerger' | 'kommune';
@@ -116,7 +117,7 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
       n.status = 'erledigt'; n.angebot = []; break;
     case 'notieren':
       nur('kommune', !!s.text.trim());
-      n.notizen.push({ wer: NAMEN.amt, text: s.text, am: heute }); break;
+      n.notizen.push({ wer: BUERO_PERSON, text: s.text, am: heute }); break;
     // Hinein kommt nur, wen das Amt aus dem Warteraum hereinlässt.
     case 'warten': nur('buerger', a.video === 'geplant' && a.status !== 'erledigt'); n.video = 'wartet'; break;
     case 'verlassen': nur('buerger', a.video === 'wartet'); n.video = 'geplant'; break;
@@ -129,9 +130,9 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
   return n;
 }
 
-export function neueAnfrage(thema: string, text: string, dateien: string[], alle: Anfrage[], heute: string): Anfrage {
+export function neueAnfrage(thema: string, text: string, dateien: string[], alle: Anfrage[], heute: string, wer = ICH): Anfrage {
   const nr = Math.max(0, ...alle.map((x) => Number(x.id.split('-')[1]))) + 1;
-  return { id: `fr-${String(nr).padStart(3, '0')}`, wer: ICH, thema, status: 'offen', angebot: [], videoMoeglich: false, notizen: [], nachrichten: [{ von: 'buerger', text, am: heute, dateien: dateien.filter((d) => DATEIEN.buerger.includes(d)) }] };
+  return { id: `fr-${String(nr).padStart(3, '0')}`, wer, thema, status: 'offen', angebot: [], videoMoeglich: false, notizen: [], nachrichten: [{ von: 'buerger', text, am: heute, dateien: dateien.filter((d) => DATEIEN.buerger.includes(d)) }] };
 }
 
 export function beispielAnfragen(heute: string): Anfrage[] {
@@ -139,9 +140,11 @@ export function beispielAnfragen(heute: string): Anfrage[] {
   const frage = (id: string, wer: string, thema: string, tage: number, text: string): Anfrage =>
     ({ id, wer, thema, status: 'offen', angebot: [], videoMoeglich: false, notizen: [], nachrichten: [{ von: 'buerger', text, am: vor(tage), dateien: [] }] });
   const meine = frage('fr-041', ICH, 'Ausweis und Pass', 3, 'Mein Personalausweis läuft im Frühjahr ab. Brauche ich ein neues Foto, und wann kann ich vorbeikommen?');
+  const umzug = frage('fr-040', ICH, 'Umzug', 12, 'Ich bin in die Gartenstraße gezogen. Was muss ich zum Ummelden mitbringen?');
   return [
     { ...meine, status: 'beantwortet', angebot: freieTermine([], heute), nachrichten: [{ ...meine.nachrichten[0]!, gelesen: vor(2) }, { von: 'kommune', text: BAUSTEINE['Ausweis und Pass']!, am: vor(2), dateien: [] }] },
-    { ...frage('fr-042', 'Sascha Umzugskiste', 'Umzug', 1, 'Wir ziehen zu viert innerhalb von Musterstadt um. Müssen wir alle einzeln kommen?'), notizen: [{ wer: NAMEN.amt, text: 'Vier Personen. Für den Termin mehr Zeit einplanen.', am: heute }] },
+    { ...frage('fr-042', 'Sascha Umzugskiste', 'Umzug', 1, 'Wir ziehen zu viert innerhalb von Musterstadt um. Müssen wir alle einzeln kommen?'), notizen: [{ wer: BUERO_PERSON, text: 'Vier Personen. Für den Termin mehr Zeit einplanen.', am: heute }] },
+    { ...umzug, status: 'erledigt', nachrichten: [{ ...umzug.nachrichten[0]!, gelesen: vor(11) }, { von: 'kommune', text: BAUSTEINE['Umzug']!, am: vor(11), dateien: [], gelesen: vor(10) }] },
     frage('fr-043', 'Mina Musterkind', 'Urkunden', 1, 'Die Kita möchte eine Geburtsurkunde sehen. Wo bekomme ich die?'),
   ];
 }

@@ -5,15 +5,17 @@ import {
 } from './zuschuss.ts';
 import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Schritt, type Seite } from './anfrage.ts';
 import { alleEintraege, alsEntwurf, ausEntwurf, beispielSuchen, pruefeEntwurf, zaehle, type Entwurf, type Feld } from './wegweiser.ts';
+import { html, Html } from './html.ts';
 import { neuerTermin, standardZeiten } from './termine.ts';
-import { angehaengt, zuSehen, bereich, grenzeText, rolleFuer, seite, type Zustand } from './seiten.ts';
+import { INHABER, leseWechsel, rolleImAntrag, siehtAnfrage, siehtAntrag, istFuer, istRolle } from './konten.ts';
+import { angehaengt, bereich, grenzeText, kontoVon, menue, schalter, seite, type Zustand } from './seiten.ts';
 
 const SPEICHER = 'mein-staat-beispiel-2';
 const heute = () => tagText(new Date());
 const $ = (id: string) => document.getElementById(id);
 
 const ICH_BIN = $('konto')!.dataset['seite'] as Seite;
-const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten() });
+const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [] });
 let z: Zustand = anfang();
 let fehler: Fehler[] = [];
 
@@ -21,16 +23,20 @@ const gueltig = (d: unknown): d is Zustand => !!d && Array.isArray((d as Zustand
 function lade(): void {
   try {
     const s: unknown = JSON.parse(localStorage.getItem(SPEICHER) ?? 'null');
-    if (gueltig(s)) z = { ...anfang(), ...s }; // ältere Stände kennen den Wegweiser noch nicht
+    if (gueltig(s)) z = { ...anfang(), ...s }; // ältere Stände kennen den Wegweiser und die Konten noch nicht
+    if (!istFuer(z.fuer)) z.fuer = 'ich';
+    if (!istRolle(z.rolle)) z.rolle = 'buero';
+    if (!Array.isArray(z.ausgeblendet)) z.ausgeblendet = [];
+    z.geaendert = z.geaendert.map((e) => ({ ...e, lage: e.lage ?? alleEintraege([]).find((x) => x.id === e.id)?.lage ?? '' }));
   } catch { /* ohne Speicher beginnt das Beispiel von vorn */ }
 }
 const sichere = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(z)); } catch { /* siehe oben */ } };
 
 const wo = (): string => location.hash.slice(1) || 'start';
 function zeichne(ziel?: 'oben' | 'fehler'): void {
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('#kontomenue a')) {
-    if (a.hash === `#${bereich(wo())}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  }
+  const hier = bereich(wo(), ICH_BIN);
+  $('kontomenue')!.innerHTML = menue(z, ICH_BIN).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`.text).join('');
+  $('schalter')!.innerHTML = schalter(z, ICH_BIN, wo()).text;
   $('konto')!.innerHTML = seite(z, ICH_BIN, wo(), fehler, heute()).text;
   // Stile im HTML verbietet der Server, deshalb hier.
   for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
@@ -63,7 +69,7 @@ function frageAbsenden(): void {
   if (!THEMEN.includes(wert('thema'))) f.push({ feld: 'thema', text: 'Wählen Sie ein Thema aus.' });
   if (!wert('nachricht')) f.push({ feld: 'nachricht', text: 'Schreiben Sie Ihre Frage.' });
   if (f.length) return zeigeFehler(f);
-  const n = neueAnfrage(wert('thema'), wert('nachricht'), angehaengt(z, 'frage'), z.anfragen, heute());
+  const n = neueAnfrage(wert('thema'), wert('nachricht'), angehaengt(z, 'frage'), z.anfragen, heute(), INHABER[z.fuer]);
   z.anfragen.push(n); leere('thema', 'nachricht'); ohneAnlagen('frage'); fehler = []; sichere(); gehe(n.id); melde('Frage gesendet');
 }
 
@@ -74,7 +80,8 @@ const GETAN: Record<string, string> = {
 };
 function anfrageTun(was: string, termin = ''): void {
   const i = z.anfragen.findIndex((a) => a.id === wo());
-  const a = z.anfragen[i]!;
+  const a = z.anfragen[i];
+  if (!a || !siehtAnfrage(a, kontoVon(z, ICH_BIN))) return;
   const feld = TEXTFELD[was];
   const text = feld ? wert(feld) : '';
   if (feld && !text) return zeigeFehler([{ feld, text: was === 'notieren' ? 'Schreiben Sie eine Notiz.' : 'Schreiben Sie eine Nachricht.' }]);
@@ -97,13 +104,15 @@ function anfrageTun(was: string, termin = ''): void {
 function vermerkeGelesen(): void {
   const i = z.anfragen.findIndex((a) => a.id === wo());
   const a = z.anfragen[i];
-  if (!a || document.hidden || !zuSehen(a, ICH_BIN) || !ungelesen(a, ICH_BIN)) return;
+  if (!a || document.hidden || !siehtAnfrage(a, kontoVon(z, ICH_BIN)) || !ungelesen(a, ICH_BIN)) return;
   z.anfragen[i] = gelesen(a, ICH_BIN, heute()); sichere();
 }
 
 function tue(art: Aktion['art']): void {
   const i = z.antraege.findIndex((a) => a.id === wo());
   const a = z.antraege[i] as Antrag;
+  const rolle = rolleImAntrag(kontoVon(z, ICH_BIN));
+  if (!a || !rolle || !siehtAntrag(a, kontoVon(z, ICH_BIN))) return;
   const pflicht = (feld: string, text: string): Fehler[] => (wert(feld) ? [] : [{ feld, text }]);
   let f: Fehler[] = [];
   let akt: Aktion;
@@ -128,14 +137,14 @@ function tue(art: Aktion['art']): void {
     default: akt = { art };
   }
   if (f.length) return zeigeFehler(f);
-  z.antraege[i] = schritt(a, rolleFuer(a, ICH_BIN), akt, heute());
+  z.antraege[i] = schritt(a, rolle, akt, heute());
   leere('frage', 'antwort', 'hinweis', 'art', 'bewilligt', 'begruendung', 'ausgaben', 'bericht', 'fuer');
   z.anlagen = z.anlagen.filter((x) => !x.startsWith(`${a.id}:`));
   fehler = []; sichere(); zeichne('oben'); melde(z.antraege[i]!.verlauf.at(-1)!.was);
 }
 
 /* ---------- Wegweiser ---------- */
-const FELDER: Feld[] = ['was', 'kurz', 'unterlagen', 'gut', 'stelle', 'adresse', 'worte'];
+const FELDER: Feld[] = ['was', 'kurz', 'unterlagen', 'gut', 'stelle', 'adresse', 'worte', 'lage'];
 const seitenId = (): string => wo().slice('seite-'.length);
 const eintrag = (id: string) => alleEintraege(z.geaendert).find((e) => e.id === id);
 
@@ -150,7 +159,7 @@ function terminBuchen(w: string): void {
   const e = eintrag(id);
   if (!e?.thema) return;
   try {
-    const n = neuerTermin(e.thema, e.was, termin, z.anfragen, heute(), z.zeiten);
+    const n = neuerTermin(e.thema, e.was, termin, z.anfragen, heute(), z.zeiten, INHABER[z.fuer]);
     z.anfragen.push(n); sichere(); gehe(n.id); melde('Termin gebucht');
   } catch { zeichne('oben'); melde('Dieser Termin ist nicht mehr frei. Bitte wählen Sie einen anderen.'); }
 }
@@ -181,6 +190,24 @@ function zeitenSpeichern(form: HTMLFormElement): void {
   z.zeiten = zeiten; fehler = []; sichere(); zeichne('oben'); melde('Zeiten gespeichert');
 }
 
+/** Angefangene Texte gehören zum Konto, in dem sie geschrieben wurden. Beim Wechseln verschwinden sie, der Zuschussantrag bleibt beim Verein liegen. */
+const EIGENE: Record<Seite, string[]> = {
+  buerger: ['thema', 'nachricht', 'ort', 'absage', 'antwort', 'ausgaben', 'bericht', 'suchwort', 'gesucht'],
+  kommune: ['fuer', 'auskunft', 'mit-termin', 'mit-video', 'notiz', 'ergebnis', 'absage', 'frage', 'art', 'bewilligt', 'begruendung', 'hinweis', ...FELDER.map((x) => `w-${x}`)],
+};
+/** Adressen wie #als-kasse/vf-014 wechseln erst das Konto und führen dann ans Ziel. Nur im Beispiel, echte Konten brauchen eine Anmeldung. */
+function wechsle(): void {
+  const { als, ziel } = leseWechsel(wo(), ICH_BIN);
+  if (ziel === wo()) return;
+  if (als && als !== (ICH_BIN === 'buerger' ? z.fuer : z.rolle)) {
+    if (ICH_BIN === 'buerger') z.fuer = als as Zustand['fuer']; else z.rolle = als as Zustand['rolle'];
+    leere(...EIGENE[ICH_BIN]);
+    z.anlagen = z.anlagen.filter((x) => (ICH_BIN === 'buerger' ? x.startsWith('neu:') : false));
+    sichere();
+  }
+  history.replaceState(null, '', `#${ziel}`);
+}
+
 /** Füllt Vorschläge vor, damit niemand Text erfinden muss. */
 function vorbelegen(): void {
   if (ICH_BIN !== 'kommune') {
@@ -188,18 +215,18 @@ function vorbelegen(): void {
     if (thema) z.felder['thema'] = thema;
     return;
   }
-  if (wo().startsWith('seite-') && z.felder['fuer'] !== wo()) {
+  if (z.rolle === 'betreuung' && wo().startsWith('seite-') && z.felder['fuer'] !== wo()) {
     const e = eintrag(seitenId());
     leere(...FELDER.map((x) => `w-${x}`)); z.felder['fuer'] = wo();
     if (e) { const w = alsEntwurf(e); for (const n of FELDER) z.felder[`w-${n}`] = w[n]; } else z.felder['w-stelle'] = 'Bürgerbüro Musterstadt';
   }
-  const q = z.anfragen.find((x) => x.id === wo() && x.status === 'offen');
+  const q = z.rolle === 'buero' && z.anfragen.find((x) => x.id === wo() && x.status === 'offen');
   if (q && z.felder['fuer'] !== q.id) {
     leere('mit-termin', 'mit-video'); z.felder['fuer'] = q.id;
     z.felder['auskunft'] = q.nachrichten.length === 1 ? BAUSTEINE[q.thema] ?? '' : '';
   }
   const a = z.antraege.find((x) => x.id === wo());
-  if (a?.status !== 'eingereicht') return;
+  if (z.rolle !== 'foerderung' || a?.status !== 'eingereicht') return;
   if (z.felder['fuer'] === a.id) return;
   leere('frage', 'art', 'bewilligt', 'begruendung');
   z.felder['fuer'] = a.id;
@@ -211,12 +238,15 @@ function vorbelegen(): void {
 
 function kopiere(): void {
   const zelle = (t: string) => `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
-  const text = [['Aktenzeichen', 'Verein', 'Vorhaben', 'Stand', 'Beantragt', 'Bewilligt'], ...z.antraege.map((a) => [a.id.toUpperCase(), a.verein, a.zweck, a.status, euro(a.betrag), euro(a.vorschlag?.betrag ?? 0)])]
+  const nurZahlung = z.rolle === 'kasse'; // die Kämmerei bekommt auch in der Liste nicht mehr zu sehen als am Bildschirm
+  const text = [['Aktenzeichen', 'Verein', ...(nurZahlung ? [] : ['Vorhaben']), 'Stand', ...(nurZahlung ? [] : ['Beantragt']), 'Bewilligt'], ...z.antraege.filter((a) => siehtAntrag(a, kontoVon(z, ICH_BIN))).map((a) => [a.id.toUpperCase(), a.verein, ...(nurZahlung ? [] : [a.zweck]), a.status, ...(nurZahlung ? [] : [euro(a.betrag)]), euro(a.vorschlag?.betrag ?? 0)])]
     .map((r) => r.map(zelle).join(';')).join('\n');
   navigator.clipboard.writeText(text).then(() => melde('Liste kopiert, in eine Tabelle einfügen'), () => melde('Kopieren ist in diesem Browser nicht erlaubt'));
 }
 
 document.addEventListener('click', (e) => {
+  const offen = document.querySelector<HTMLDetailsElement>('.schalter[open]');
+  if (offen && !offen.contains(e.target as Node)) offen.open = false;
   if ((e.target as Element).closest('.sprung')) { e.preventDefault(); document.querySelector<HTMLElement>('#konto h1')?.focus(); return; }
   const t = (e.target as Element).closest<HTMLElement>('[data-tun],[data-zu]');
   if (!t) return;
@@ -226,6 +256,7 @@ document.addEventListener('click', (e) => {
   if (was in GETAN) return anfrageTun(was, t.dataset['wert']);
   if (was === 'termin') return terminBuchen(t.dataset['wert']!);
   if (was === 'suchezu') { leere('suchwort', 'gesucht'); sichere(); zeichne('oben'); return; }
+  if (was === 'ausblenden') { z.ausgeblendet = [...z.ausgeblendet, t.dataset['wert']!]; sichere(); zeichne('oben'); melde('Vorschlag ausgeblendet'); return; }
   if (was === 'kopieren') return kopiere();
   if (was === 'anlage') {
     const w = t.dataset['wert']!;
@@ -259,9 +290,13 @@ document.addEventListener('input', (e) => {
   if (t.name === 'kosten') { const g = $('grenze'); if (g) g.textContent = grenzeText(z); }
   if (t.name === 'art') $('nur-ja')!.hidden = t.value === 'ablehnen';
 });
-addEventListener('hashchange', () => { fehler = []; vorbelegen(); vermerkeGelesen(); zeichne('oben'); });
+addEventListener('hashchange', () => { wechsle(); fehler = []; vorbelegen(); vermerkeGelesen(); zeichne('oben'); });
 // Sind beide Ansichten in zwei Fenstern offen, sieht jede sofort, was die andere tut.
 addEventListener('storage', (e) => { if (e.key === SPEICHER) { lade(); vorbelegen(); vermerkeGelesen(); zeichne(); } });
 document.addEventListener('visibilitychange', vermerkeGelesen);
+document.addEventListener('keydown', (e) => {
+  const offen = document.querySelector<HTMLDetailsElement>('.schalter[open]');
+  if (e.key === 'Escape' && offen) { offen.open = false; offen.querySelector('summary')!.focus(); }
+});
 
-lade(); vorbelegen(); vermerkeGelesen(); zeichne();
+lade(); wechsle(); vorbelegen(); vermerkeGelesen(); zeichne();
