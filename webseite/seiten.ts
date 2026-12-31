@@ -138,7 +138,7 @@ ${STATIONEN.map(([wer, tut, sicht], i) => `<li class="kern-task-list__item"><div
 <h2 class="kern-heading-large" id="stand-titel">So weit ist das Projekt</h2>
 <p>Stand: ${sicher(s.stand)}. Bisher arbeitet keine Kommune mit der Plattform.</p>
 <ol class="etappen">
-<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen, Termine und den Vereinszuschuss.</p></li>
+<li><h3 class="kern-heading-medium">Fertig</h3><p>Zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss.</p></li>
 <li><h3 class="kern-heading-medium">Fehlt noch</h3><p>Anmeldung, Server und Datenbank. Erst damit lassen sich echte Anträge bearbeiten.</p></li>
 <li><h3 class="kern-heading-medium">Später geplant</h3><p>Die häufigsten Anliegen zuerst, dann weitere Anträge, interne Abläufe der Ämter und Videogespräche. Irgendwann soll jede Kommune in Deutschland mitmachen können.</p></li>
 </ol>

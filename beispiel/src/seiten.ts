@@ -1,10 +1,10 @@
 // Alle Ansichten. Sie lesen nur den Zustand und geben HTML zurück.
 import { html, Html } from './html.ts';
 import {
-  ANLAGEN, NAMEN, REGEL, EIGENER_VEREIN, alsDatum, datum, euro, hoechstens, leseEuro, nachweisFrist, pruefpunkte, topf, zuViel, darf,
+  ANLAGEN, NAMEN, REGEL, EIGENER_VEREIN, alsDatum, datum, euro, hoechstens, tagText, leseEuro, nachweisFrist, pruefpunkte, topf, zuViel, darf,
   type Antrag, type Fehler, type Rolle, type Status,
 } from './zuschuss.ts';
-import { BAUSTEINE, BUERO, ICH, THEMEN, terminText, type Anfrage, type Seite } from './anfrage.ts';
+import { ANTWORT_WERKTAGE, BAUSTEINE, BUERO, DATEIEN, ICH, THEMEN, antwortBis, terminText, ungelesen, type Anfrage, type Seite } from './anfrage.ts';
 
 export interface Zustand {
   antraege: Antrag[];
@@ -28,7 +28,7 @@ const STATUS: Record<Status, [string, string]> = {
 };
 const zeichen = ([text, art]: [string, string]) => html`<span class="kern-badge kern-badge--${art}"><span class="kern-label">${text}</span></span>`;
 const marke = (s: Status) => zeichen(STATUS[s]);
-const frageMarke = (a: Anfrage): Html => zeichen(a.status === 'erledigt' ? ['Erledigt', 'success'] : a.angebot.length ? ['Termin wählen', 'warning'] : a.termin ? ['Termin steht', 'success'] : a.status === 'offen' ? ['Wartet auf Antwort', 'info'] : ['Beantwortet', 'success']);
+const frageMarke = (a: Anfrage): Html => zeichen(a.status === 'erledigt' ? ['Erledigt', 'success'] : a.video === 'wartet' || a.video === 'laeuft' ? ['Im Videogespräch', 'warning'] : a.angebot.length ? ['Termin wählen', 'warning'] : a.termin && a.video !== 'fertig' ? ['Termin steht', 'success'] : a.status === 'offen' ? ['Wartet auf Antwort', 'info'] : ['Beantwortet', 'success']);
 
 const WEG = ['Antrag', 'Prüfung', 'Freigabe', 'Bescheid', 'Auszahlung', 'Nachweis'];
 const STAND: Record<Status, number> = { eingereicht: 1, rueckfrage: 1, freigabe: 2, bewilligt: 4, abgelehnt: 4, ausgezahlt: 5, nachweis: 5, abgeschlossen: 6 };
@@ -85,17 +85,20 @@ const meineVorgaenge = (z: Zustand) => neueste([...z.anfragen.filter((a) => a.we
 function buergerStart(z: Zustand): Html {
   const alle = meineVorgaenge(z);
   const tun = alle.flatMap((v): [string, string, string][] => {
-    if ('thema' in v) return v.angebot.length ? [[v.id, `${v.thema}: Termin wählen`, `Das Bürgerbüro hat geantwortet und bietet ${v.angebot.length} Termine an.`]] : [];
+    if ('thema' in v) {
+      if (v.angebot.length) return [[v.id, `${v.thema}: Termin wählen`, `Das Bürgerbüro hat geantwortet und bietet ${v.angebot.length} Termine an.`]];
+      return ungelesen(v, 'buerger') ? [[v.id, `${v.thema}: Antwort lesen`, 'Das Bürgerbüro hat Ihnen geschrieben.']] : [];
+    }
     if (v.status === 'rueckfrage') return [[v.id, `${v.zweck}: Frage beantworten`, 'Das Amt braucht noch eine Angabe.']];
     return v.status === 'ausgezahlt' ? [[v.id, `${v.zweck}: Nachweis einreichen`, `Frist ${datum(nachweisFrist(v))}`]] : [];
   });
-  const termine = z.anfragen.filter((a) => a.wer === ICH && a.termin && a.status !== 'erledigt');
+  const termine = z.anfragen.filter((a) => a.wer === ICH && a.termin && a.video !== 'fertig' && a.status !== 'erledigt');
   return html`${kopf(`Guten Tag, ${ICH}`, 'Hier steht alles, was Sie gerade mit Musterstadt klären.')}
     <div class="spalten"><div>
       <section><h2 class="kern-heading-medium">Für Sie zu tun</h2>${tun.length
         ? html`<ul class="zutun">${tun.map(([id, titel, text]) => html`<li><a class="kern-link" href="#${id}">${titel}</a><small>${text}</small></li>`)}</ul>`
         : html`<p class="kern-body">Gerade nichts. Sie sehen hier, sobald das Amt etwas von Ihnen braucht.</p>`}</section>
-      ${termine.length > 0 && html`<section><h2 class="kern-heading-medium">Ihre Termine</h2><ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${BUERO}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul></section>`}
+      ${termine.length > 0 && html`<section><h2 class="kern-heading-medium">Ihre Termine</h2><ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.video ? 'Videogespräch' : BUERO}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul></section>`}
       ${gruppe('Meine Vorgänge', alle.map(alsZeile('buerger')), 'Sie haben noch keinen Vorgang.')}
     </div><aside class="feld-blau">
       <h2 class="kern-heading-medium">Neues Anliegen</h2><p>Stellen Sie eine Frage oder bitten Sie um einen Termin. Die Antwort kommt hier an.</p>
@@ -126,6 +129,7 @@ function frageNeu(z: Zustand, f: Fehler[]): Html {
       ${falsch && html`<p class="kern-error" id="thema-fehler"><span class="kern-icon kern-icon--danger" aria-hidden="true"></span><span class="kern-body">Wählen Sie ein Thema aus.</span></p>`}
       <div class="kern-form-input__select-wrapper"><select class="kern-form-input__select" id="thema" name="thema" ${falsch && new Html('aria-invalid="true" aria-describedby="thema-fehler"')}><option value="">Bitte wählen</option>${THEMEN.map((t) => html`<option ${z.felder['thema'] === t && 'selected'}>${t}</option>`)}</select></div></div>
       ${feld(z, f, 'nachricht', 'Ihre Frage', { mehrzeilig: true, hilfe: 'Bitte keine echten Daten eingeben, das hier ist ein Beispiel.' })}
+      ${anhaenge(z, 'frage', 'buerger')}
       <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Frage absenden</span></button></form>`;
 }
 
@@ -229,35 +233,84 @@ function vorgang(z: Zustand, a: Antrag, s: Seite, f: Fehler[]): Html {
       ${a.rueckfragen.map((q) => html`<div class="frage"><h3 class="kern-title">Rückfrage</h3><p>${q.frage}</p>${q.antwort && html`<p><b>Antwort:</b> ${q.antwort}</p>`}</div>`)}</aside></div>`;
 }
 
+/** Prüft bei jedem Aufruf neu, ob eine Seite diesen Vorgang sehen darf. */
+export const zuSehen = (a: Anfrage, s: Seite): boolean => s === 'kommune' || a.wer === ICH;
+
+const anhaenge = (z: Zustand, wo: string, s: Seite) => html`<details class="anhaenge" id="anhaenge-${wo}" ${angehaengt(z, wo).length > 0 && new Html('open')}><summary>Datei anhängen</summary>
+  <p class="neben">Im Beispiel gibt es nur vorbereitete Dateien. Echte Dateien nimmt die Seite nicht an.</p>${unterlagen(z, wo, DATEIEN[s])}</details>`;
+const haken = (z: Zustand, id: string, text: string, an: boolean) =>
+  html`<div class="kern-form-check"><input class="kern-form-check__checkbox" type="checkbox" id="${id}" name="${id}" ${(z.felder[id] ? z.felder[id] === 'ja' : an) && new Html('checked')}><label class="kern-label" for="${id}">${text}</label></div>`;
+
+function videogespraech(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
+  const buerger = s === 'buerger';
+  const eigener = a.wer === ICH;
+  const box = (titel: string, inhalt: Html) => html`<section class="aufgabe"><h2 class="kern-heading-medium">${titel}</h2>${inhalt}</section>`;
+  const kachel = (name: string, klein: string, eigene = false) =>
+    html`<li class="${eigene && 'ich'}"><span class="kopfbild" aria-hidden="true">${name.split(' ').map((w) => w[0]).join('')}</span><b>${name}</b><span>${klein}</span></li>`;
+  switch (a.video) {
+    case 'geplant': return buerger
+      ? box('Videogespräch', html`<p class="kern-body">Sie brauchen nur diesen Browser. Es wird nichts aufgezeichnet. Im Beispiel können Sie schon jetzt hinein, Kamera und Mikrofon bleiben aus.</p><div class="knoepfe">${knopf('Warteraum betreten', 'warten')}</div>`)
+      : wechsel('buerger', a.id, `${a.wer} betritt zum Termin den Warteraum. Danach lassen Sie ${a.wer} herein.`, eigener);
+    case 'wartet': return buerger
+      ? html`${box('Sie sind im Warteraum', html`<p class="kern-body">Das Bürgerbüro sieht, dass Sie da sind, und lässt Sie herein.</p><div class="knoepfe">${knopf('Warteraum verlassen', 'verlassen', 'secondary')}</div>`)}${wechsel('kommune', a.id, 'Das Bürgerbüro lässt Sie herein.', true)}`
+      : box(`${a.wer} wartet`, html`<p class="kern-body">Ohne Ihr Zutun kommt niemand ins Gespräch. Wer hier wartet, hat sich mit dem eigenen Konto angemeldet.</p><div class="knoepfe">${knopf('Hereinlassen', 'hereinlassen')}</div>`);
+    case 'laeuft': return html`<section class="gespraech" aria-labelledby="gespraech"><h2 class="kern-heading-medium" id="gespraech">Gespräch läuft</h2>
+      <ul>${kachel(buerger ? NAMEN.amt : a.wer, buerger ? BUERO : 'per Video zugeschaltet')}${kachel(buerger ? a.wer : NAMEN.amt, 'Sie', true)}</ul>
+      <p>Nachgestellt: Kamera und Mikrofon sind aus, es wird nichts übertragen.</p><div class="knoepfe">${knopf('Gespräch beenden', 'auflegen')}</div></section>
+      ${wechsel(buerger ? 'kommune' : 'buerger', a.id, 'So sieht die andere Seite das Gespräch.', eigener)}`;
+    case 'beendet': return buerger
+      ? wechsel('kommune', a.id, 'Das Bürgerbüro schreibt auf, was Sie besprochen haben. Sie bekommen es als Nachricht.', true)
+      : box('Ergebnis festhalten', html`${fehlerliste(f)}${feld(z, f, 'ergebnis', 'Was wurde besprochen?', { mehrzeilig: true, hilfe: `${a.wer} bekommt den Text als Nachricht.` })}<div class="knoepfe">${knopf('Ergebnis senden', 'festhalten')}</div>`);
+    default: return html``;
+  }
+}
+
 function anfrage(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
   const box = (titel: string, inhalt: Html) => html`<section class="aufgabe"><h2 class="kern-heading-medium">${titel}</h2>${inhalt}</section>`;
   const wer = (von: Seite) => (von === 'kommune' ? BUERO : a.wer);
   const buerger = s === 'buerger';
+  const bis = antwortBis(a);
+  const spaet = !!bis && bis < tagText(new Date());
+  const fehlerIn = (...felder: string[]) => fehlerliste(f.filter((x) => felder.includes(x.feld)));
+  const belegt = a.video === 'wartet' || a.video === 'laeuft' || a.video === 'beendet';
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>
     ${kopf(a.thema, html`${buerger ? 'Frage ans Bürgerbüro' : `Frage von ${a.wer}`}, Aktenzeichen ${a.id.toUpperCase()}`, frageMarke(a))}
     <div class="schmal">
-      ${a.termin && hinweis('success', terminText(a.termin), buerger ? `${BUERO}. Der Termin steht auch in Ihrer Übersicht.` : `Termin von ${a.wer}`)}
-      <section><h2 class="kern-heading-medium">Nachrichten</h2><ol class="nachrichten">${a.nachrichten.map((n) => html`<li class="${n.von === s && 'eigene'}"><p>${n.text}</p><small>${n.von === s && buerger ? 'Sie' : wer(n.von)}, ${kurz(n.am)}</small></li>`)}</ol></section>
-      ${buerger && a.angebot.length > 0 && box('Termin wählen', html`<ul class="termine">${a.angebot.map((t) => html`<li><button type="button" class="kern-btn kern-btn--secondary" data-tun="buchen" data-wert="${t}"><span class="kern-label">${terminText(t)}</span></button></li>`)}</ul><p class="neben">Sie brauchen keinen Termin? Dann schließen Sie die Frage unten ab.</p>`)}
-      ${buerger && a.status === 'offen' && wechsel('kommune', a.id, 'Das Bürgerbüro liest Ihre Frage und antwortet hier.', true)}
-      ${buerger && a.status !== 'erledigt' && html`<section>${fehlerliste(f)}${feld(z, f, 'nachricht', 'Weitere Nachricht schreiben', { mehrzeilig: true })}<div class="knoepfe">${knopf('Nachricht senden', 'schreiben', 'secondary')}${a.status === 'beantwortet' && knopf('Frage ist geklärt', 'erledigen', 'tertiary')}</div></section>`}
-      ${!buerger && a.status === 'offen' && box('Antworten', html`${fehlerliste(f)}${feld(z, f, 'auskunft', 'Antwort des Bürgerbüros', { mehrzeilig: true, ...(BAUSTEINE[a.thema] ? { hilfe: 'Vorschlag aus den Textbausteinen der Stadt. Bitte prüfen und anpassen.' } : {}) })}
-        ${!a.termin && html`<div class="kern-form-check"><input class="kern-form-check__checkbox" type="checkbox" id="mit-termin" name="mit-termin" ${z.felder['mit-termin'] !== 'nein' && new Html('checked')}><label class="kern-label" for="mit-termin">Drei freie Termine anbieten</label></div>`}
+      ${a.termin && hinweis('success', terminText(a.termin), a.video === 'fertig' ? 'Das Videogespräch ist beendet. Das Ergebnis steht unten bei den Nachrichten.' : a.video ? (buerger ? 'Videogespräch mit dem Bürgerbüro. Der Zugang steht nur hier im Vorgang.' : `Videogespräch mit ${a.wer}`) : buerger ? `${BUERO}. Der Termin steht auch in Ihrer Übersicht.` : `Termin von ${a.wer}`)}
+      ${a.status !== 'erledigt' && videogespraech(z, a, s, f)}
+      <section><h2 class="kern-heading-medium">Nachrichten</h2><ol class="nachrichten">${a.nachrichten.map((n) => html`<li class="${n.von === s && 'eigene'}"><p>${n.text}</p>
+        ${n.dateien.length > 0 && html`<ul class="dateien" aria-label="Anhänge">${n.dateien.map((d) => html`<li>${d}</li>`)}</ul>`}
+        <small>${n.von === s && buerger ? 'Sie' : wer(n.von)}, ${kurz(n.am)}${n.von === s && (n.gelesen ? `, gelesen am ${kurz(n.gelesen)}` : ', noch nicht gelesen')}</small></li>`)}</ol></section>
+      ${bis && (spaet ? hinweis('warning', buerger ? 'Die Antwort dauert länger als geplant' : 'Antwort ist überfällig', `Vorgesehen war sie bis ${datum(bis)}.`)
+        : html`<p class="kern-body"><b>${buerger ? 'Antwort voraussichtlich bis' : 'Zu beantworten bis'} ${datum(bis)}.</b> Vorgesehen sind ${ANTWORT_WERKTAGE} Werktage.</p>`)}
+      ${buerger && a.angebot.length > 0 && box('Termin wählen', html`${a.videoMoeglich && html`<fieldset class="kern-fieldset"><legend class="kern-label">Wie möchten Sie sprechen?</legend><div class="kern-fieldset__body">
+        ${[['buero', 'Im Bürgerbüro'], ['video', 'Per Video']].map(([w, t]) => html`<div class="kern-form-check"><input class="kern-form-check__radio" type="radio" name="ort" id="ort-${w}" value="${w}" ${(z.felder['ort'] ?? 'buero') === w && new Html('checked')}><label class="kern-label" for="ort-${w}">${t}</label></div>`)}</div></fieldset>`}
+        <ul class="termine">${a.angebot.map((t) => html`<li><button type="button" class="kern-btn kern-btn--secondary" data-tun="buchen" data-wert="${t}"><span class="kern-label">${terminText(t)}</span></button></li>`)}</ul><p class="neben">Sie brauchen keinen Termin? Dann schließen Sie die Frage unten ab.</p>`)}
+      ${buerger && a.status === 'offen' && !belegt && wechsel('kommune', a.id, 'Das Bürgerbüro liest Ihre Frage und antwortet hier.', true)}
+      ${buerger && a.status !== 'erledigt' && html`<section>${fehlerIn('nachricht')}${feld(z, f, 'nachricht', 'Weitere Nachricht schreiben', { mehrzeilig: true })}${anhaenge(z, a.id, s)}<div class="knoepfe">${knopf('Nachricht senden', 'schreiben', 'secondary')}${a.status === 'beantwortet' && !belegt && knopf('Frage ist geklärt', 'erledigen', 'tertiary')}</div></section>`}
+      ${!buerger && a.status === 'offen' && box('Antworten', html`${fehlerIn('auskunft')}${feld(z, f, 'auskunft', 'Antwort des Bürgerbüros', { mehrzeilig: true, ...(BAUSTEINE[a.thema] ? { hilfe: 'Vorschlag aus den Textbausteinen der Stadt. Bitte prüfen und anpassen.' } : {}) })}
+        ${anhaenge(z, a.id, s)}
+        ${!a.termin && html`<div>${haken(z, 'mit-termin', 'Drei freie Termine anbieten', true)}${haken(z, 'mit-video', 'Termin auch per Video ermöglichen', false)}</div>`}
         <div class="knoepfe">${knopf('Antwort senden', 'auskunft')}</div>`)}
-      ${!buerger && a.status === 'beantwortet' && wechsel('buerger', a.id, a.angebot.length ? `${a.wer} wählt einen Termin.` : `${a.wer} kann nachfragen oder die Frage abschließen.`, a.wer === ICH)}
+      ${!buerger && a.status === 'beantwortet' && !a.video && wechsel('buerger', a.id, a.angebot.length ? `${a.wer} wählt einen Termin.` : `${a.wer} kann nachfragen oder die Frage abschließen.`, a.wer === ICH)}
+      ${!buerger && html`<section class="intern"><h2 class="kern-heading-medium">Interne Notizen</h2><p class="neben">Nur für die Verwaltung. ${a.wer} sieht das nicht.</p>
+        ${a.notizen.length > 0 && html`<ul>${a.notizen.map((n) => html`<li><p>${n.text}</p><small>${n.wer}, ${kurz(n.am)}</small></li>`)}</ul>`}
+        ${fehlerIn('notiz')}${feld(z, f, 'notiz', 'Neue Notiz', { mehrzeilig: true })}<div class="knoepfe">${knopf('Notiz speichern', 'notieren', 'secondary')}</div></section>`}
     </div>`;
 }
 
 /* ---------- Kommune ---------- */
 function kommuneStart(z: Zustand): Html {
   const zeilen: Zeile[] = [
-    ...z.anfragen.filter((a) => a.status === 'offen').map((a) => ({ id: a.id, titel: `${a.thema}: Frage beantworten`, klein: `${a.wer}, seit ${kurz(a.nachrichten.at(-1)!.am)}`, mitte: BUERO, rechts: '' })),
+    ...z.anfragen.filter((a) => a.video === 'wartet').map((a) => ({ id: a.id, titel: `${a.thema}: Ins Videogespräch hereinlassen`, klein: `${a.wer} ist im Warteraum`, mitte: BUERO, rechts: '' })),
+    ...z.anfragen.filter((a) => a.video === 'beendet').map((a) => ({ id: a.id, titel: `${a.thema}: Ergebnis festhalten`, klein: `Videogespräch mit ${a.wer}`, mitte: BUERO, rechts: '' })),
+    ...z.anfragen.filter((a) => a.status === 'offen' && a.video !== 'wartet' && a.video !== 'beendet').map((a) => ({ id: a.id, titel: `${a.thema}: Frage beantworten`, klein: `${a.wer}, Antwort bis ${kurz(antwortBis(a)!)}`, mitte: BUERO, rechts: '' })),
     ...z.antraege.filter((a) => AUFGABE[a.status]).map((a) => ({ id: a.id, titel: `${a.zweck}: ${AUFGABE[a.status]![1]}`, klein: `${a.verein}, seit ${kurz(a.verlauf.at(-1)!.am)}`, mitte: `${AUFGABE[a.status]![2]}, ${NAMEN[AUFGABE[a.status]![0]]}`, rechts: '' })),
   ];
-  const termine = z.anfragen.filter((a) => a.termin && a.status !== 'erledigt').sort((a, b) => a.termin!.localeCompare(b.termin!));
+  const termine = z.anfragen.filter((a) => a.termin && a.video !== 'fertig' && a.status !== 'erledigt').sort((a, b) => a.termin!.localeCompare(b.termin!));
   return html`${kopf('Heute in Musterstadt', `${zeilen.length === 1 ? 'Eine Aufgabe wartet' : `${zeilen.length} Aufgaben warten`} auf die Verwaltung.`)}
     <section><h2 class="kern-heading-medium">Zu erledigen</h2>${zeilen.length ? html`<ul class="zutun breit">${zeilen.map((x) => html`<li><div><a class="kern-link" href="#${x.id}">${x.titel}</a><small>${x.klein}</small></div><span>${x.mitte}</span></li>`)}</ul>` : html`<p class="kern-body">Gerade liegt nichts an.</p>`}</section>
-    <section><h2 class="kern-heading-medium">Gebuchte Termine</h2>${termine.length ? html`<ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.wer}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul>` : html`<p class="kern-body">Noch keine. Sobald jemand einen angebotenen Termin wählt, steht er hier.</p>`}</section>`;
+    <section><h2 class="kern-heading-medium">Gebuchte Termine</h2>${termine.length ? html`<ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.wer}${a.video && ', per Video'}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul>` : html`<p class="kern-body">Noch keine. Sobald jemand einen angebotenen Termin wählt, steht er hier.</p>`}</section>`;
 }
 function kommuneVorgaenge(z: Zustand): Html {
   return html`${kopf('Vorgänge', 'Alle Fragen und Anträge an Musterstadt.')}
@@ -280,7 +333,7 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[]): Html {
   const antrag = z.antraege.find((x) => x.id === wo);
   if (antrag && (s === 'kommune' || antrag.verein === EIGENER_VEREIN)) return vorgang(z, antrag, s, f);
   const frage = z.anfragen.find((x) => x.id === wo);
-  if (frage && (s === 'kommune' || frage.wer === ICH)) return anfrage(z, frage, s, f);
+  if (frage && zuSehen(frage, s)) return anfrage(z, frage, s, f);
   if (s === 'kommune') return wo === 'vorgaenge' ? kommuneVorgaenge(z) : wo === 'haushalt' ? haushalt(z) : kommuneStart(z);
   switch (wo) {
     case 'anliegen': return anliegen(z);

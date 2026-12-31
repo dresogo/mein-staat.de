@@ -3,10 +3,10 @@ import {
   ANLAGEN, beispiele, euro, hoechstens, leseEuro, neuerAntrag, plusTage, pruefeEingabe, schritt, tagText,
   type Aktion, type Angaben, type Antrag, type Fehler,
 } from './zuschuss.ts';
-import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, neueAnfrage, type Schritt, type Seite } from './anfrage.ts';
-import { angehaengt, bereich, grenzeText, rolleFuer, seite, type Zustand } from './seiten.ts';
+import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Schritt, type Seite } from './anfrage.ts';
+import { angehaengt, zuSehen, bereich, grenzeText, rolleFuer, seite, type Zustand } from './seiten.ts';
 
-const SPEICHER = 'mein-staat-beispiel-1';
+const SPEICHER = 'mein-staat-beispiel-2';
 const heute = () => tagText(new Date());
 const $ = (id: string) => document.getElementById(id);
 
@@ -40,6 +40,7 @@ let uhr = 0;
 const gehe = (h: string) => { if (location.hash === `#${h}`) zeichne('oben'); else location.hash = h; };
 const wert = (id: string) => (z.felder[id] ?? '').trim();
 const leere = (...ids: string[]) => { for (const i of ids) delete z.felder[i]; };
+const ohneAnlagen = (wo: string) => { z.anlagen = z.anlagen.filter((x) => !x.startsWith(`${wo}:`)); };
 const zeigeFehler = (f: Fehler[]) => { fehler = f; zeichne('fehler'); };
 
 function angaben(): Angaben {
@@ -60,19 +61,39 @@ function frageAbsenden(): void {
   if (!THEMEN.includes(wert('thema'))) f.push({ feld: 'thema', text: 'Wählen Sie ein Thema aus.' });
   if (!wert('nachricht')) f.push({ feld: 'nachricht', text: 'Schreiben Sie Ihre Frage.' });
   if (f.length) return zeigeFehler(f);
-  const n = neueAnfrage(wert('thema'), wert('nachricht'), z.anfragen, heute());
-  z.anfragen.push(n); leere('thema', 'nachricht'); fehler = []; sichere(); gehe(n.id); melde('Frage gesendet');
+  const n = neueAnfrage(wert('thema'), wert('nachricht'), angehaengt(z, 'frage'), z.anfragen, heute());
+  z.anfragen.push(n); leere('thema', 'nachricht'); ohneAnlagen('frage'); fehler = []; sichere(); gehe(n.id); melde('Frage gesendet');
 }
 
+const TEXTFELD: Record<string, string> = { schreiben: 'nachricht', auskunft: 'auskunft', notieren: 'notiz', festhalten: 'ergebnis' };
+const GETAN: Record<string, string> = {
+  schreiben: 'Nachricht gesendet', auskunft: 'Antwort gesendet', buchen: 'Termin gebucht', erledigen: 'Frage abgeschlossen', notieren: 'Notiz gespeichert',
+  warten: 'Sie sind im Warteraum', verlassen: 'Warteraum verlassen', hereinlassen: 'Gespräch begonnen', auflegen: 'Gespräch beendet', festhalten: 'Ergebnis gesendet',
+};
 function anfrageTun(was: string, termin = ''): void {
   const i = z.anfragen.findIndex((a) => a.id === wo());
-  const feld = was === 'auskunft' ? 'auskunft' : 'nachricht';
-  if (['auskunft', 'schreiben'].includes(was) && !wert(feld)) return zeigeFehler([{ feld, text: 'Schreiben Sie eine Nachricht.' }]);
-  const s: Schritt = was === 'auskunft' ? { art: 'antworten', text: wert(feld), angebot: wert('mit-termin') === 'nein' ? [] : freieTermine(z.anfragen, heute()) }
-    : was === 'buchen' ? { art: 'buchen', termin } : was === 'erledigen' ? { art: 'erledigen' } : { art: 'schreiben', text: wert(feld) };
-  z.anfragen[i] = anfrageSchritt(z.anfragen[i]!, ICH_BIN, s, heute());
-  leere('nachricht', 'auskunft', 'mit-termin', 'fuer'); fehler = []; sichere(); zeichne('oben');
-  melde({ auskunft: 'Antwort gesendet', buchen: 'Termin gebucht', erledigen: 'Frage abgeschlossen' }[was] ?? 'Nachricht gesendet');
+  const a = z.anfragen[i]!;
+  const feld = TEXTFELD[was];
+  const text = feld ? wert(feld) : '';
+  if (feld && !text) return zeigeFehler([{ feld, text: was === 'notieren' ? 'Schreiben Sie eine Notiz.' : 'Schreiben Sie eine Nachricht.' }]);
+  const dateien = angehaengt(z, a.id);
+  const s: Schritt = was === 'auskunft' ? { art: 'antworten', text, dateien, angebot: wert('mit-termin') === 'nein' ? [] : freieTermine(z.anfragen, heute()), video: wert('mit-video') === 'ja' }
+    : was === 'schreiben' ? { art: 'schreiben', text, dateien }
+    : was === 'buchen' ? { art: 'buchen', termin, video: a.videoMoeglich && wert('ort') === 'video' }
+    : { art: was, text } as Schritt;
+  z.anfragen[i] = anfrageSchritt(a, ICH_BIN, s, heute());
+  if (feld) leere(feld);
+  if (was === 'auskunft') leere('mit-termin', 'mit-video', 'fuer');
+  if (was === 'buchen') leere('ort');
+  if (was === 'auskunft' || was === 'schreiben') ohneAnlagen(a.id);
+  fehler = []; sichere(); zeichne('oben'); melde(GETAN[was]!);
+}
+/** Wer den Verlauf vor sich hat, hat ihn gelesen. Ein Fenster im Hintergrund zählt nicht. */
+function vermerkeGelesen(): void {
+  const i = z.anfragen.findIndex((a) => a.id === wo());
+  const a = z.anfragen[i];
+  if (!a || document.hidden || !zuSehen(a, ICH_BIN) || !ungelesen(a, ICH_BIN)) return;
+  z.anfragen[i] = gelesen(a, ICH_BIN, heute()); sichere();
 }
 
 function tue(art: Aktion['art']): void {
@@ -113,7 +134,7 @@ function vorbelegen(): void {
   if (ICH_BIN !== 'kommune') return;
   const q = z.anfragen.find((x) => x.id === wo() && x.status === 'offen');
   if (q && z.felder['fuer'] !== q.id) {
-    leere('mit-termin'); z.felder['fuer'] = q.id;
+    leere('mit-termin', 'mit-video'); z.felder['fuer'] = q.id;
     z.felder['auskunft'] = q.nachrichten.length === 1 ? BAUSTEINE[q.thema] ?? '' : '';
   }
   const a = z.antraege.find((x) => x.id === wo());
@@ -141,7 +162,7 @@ document.addEventListener('click', (e) => {
   if (t.dataset['zu']) { e.preventDefault(); $(t.dataset['zu'])?.focus(); return; }
   const was = t.dataset['tun']!;
   if (was === 'neustart') { z = anfang(); fehler = []; sichere(); gehe('start'); melde('Das Beispiel beginnt von vorn'); return; }
-  if (['buchen', 'erledigen', 'schreiben', 'auskunft'].includes(was)) return anfrageTun(was, t.dataset['wert']);
+  if (was in GETAN) return anfrageTun(was, t.dataset['wert']);
   if (was === 'kopieren') return kopiere();
   if (was === 'anlage') {
     const w = t.dataset['wert']!;
@@ -163,8 +184,9 @@ document.addEventListener('input', (e) => {
   if (t.name === 'kosten') { const g = $('grenze'); if (g) g.textContent = grenzeText(z); }
   if (t.name === 'art') $('nur-ja')!.hidden = t.value === 'ablehnen';
 });
-addEventListener('hashchange', () => { fehler = []; vorbelegen(); zeichne('oben'); });
+addEventListener('hashchange', () => { fehler = []; vorbelegen(); vermerkeGelesen(); zeichne('oben'); });
 // Sind beide Ansichten in zwei Fenstern offen, sieht jede sofort, was die andere tut.
-addEventListener('storage', (e) => { if (e.key === SPEICHER) { lade(); vorbelegen(); zeichne(); } });
+addEventListener('storage', (e) => { if (e.key === SPEICHER) { lade(); vorbelegen(); vermerkeGelesen(); zeichne(); } });
+document.addEventListener('visibilitychange', vermerkeGelesen);
 
-lade(); vorbelegen(); zeichne();
+lade(); vorbelegen(); vermerkeGelesen(); zeichne();

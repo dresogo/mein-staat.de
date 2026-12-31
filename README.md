@@ -16,7 +16,7 @@ Den Anfang macht der Zuschuss für Vereine. Später sollen weitere Anträge, int
 
 ## Stand
 
-- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen, Termine und den Vereinszuschuss. Es gibt keine echte Anmeldung, alle Daten und Förderregeln sind erfunden.
+- **Fertig:** Webseite mit zwei Beispielkonten, eines für Bürger und eines für die Kommune. Sie zeigen Fragen mit Nachrichten in beide Richtungen, Termine, ein nachgestelltes Videogespräch und den Vereinszuschuss. Es gibt keine echte Anmeldung, alle Daten und Förderregeln sind erfunden.
 - **Fehlt noch:** Anmeldung, Server und Datenbank. Echte Anträge lassen sich noch nicht bearbeiten.
 
 ## Ausprobieren

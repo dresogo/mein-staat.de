@@ -72,11 +72,21 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.getByLabel('Thema').selectOption('Umzug'); await p.getByLabel('Ihre Frage').fill('Was muss ich <b>mitbringen</b>?'); await knopf('Frage absenden');
     await h1('Umzug'); await p.getByText('<b>mitbringen</b>').waitFor(); await pruefe('buerger-vorgang');
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Umzug'); await pruefe('kommune-frage');
-    await knopf('Antwort senden'); await p.getByText('wählt einen Termin').waitFor();
+    await p.getByText('Zu beantworten bis').waitFor();
+    await p.locator('summary', { hasText: 'Datei anhängen' }).click(); await knopf('Beispieldatei anhängen: Merkblatt Umzug.pdf'); await p.getByLabel('Termin auch per Video').check();
+    await knopf('Notiz speichern'); await p.getByText('Bitte eine Angabe prüfen').waitFor(); await p.getByLabel('Neue Notiz').fill('Nur intern.'); await knopf('Notiz speichern'); await p.getByText('Nur intern.').waitFor(); await pruefe('kommune-notiz');
+    await knopf('Antwort senden'); await p.getByText('wählt einen Termin').waitFor(); await p.getByText('noch nicht gelesen').waitFor();
     await p.locator('#kontomenue').getByText('Heute').click(); await h1('Heute in'); await pruefe('kommune-heute');
     await p.locator('#kontomenue').getByText('Vorgänge').click(); await h1('Vorgänge'); await pruefe('kommune-vorgaenge');
     await p.goto(`${url}beispiel-buerger.html`); await p.getByRole('link', { name: 'Umzug: Termin wählen' }).click(); await pruefe('buerger-termin');
-    await p.locator('.termine button').first().click(); await p.getByText('Der Termin steht auch').waitFor();
+    if (await p.getByText('Nur intern.').count()) beanstande(name, 'Notiz sichtbar');
+    await p.getByLabel('Per Video').check(); await p.locator('.termine button').first().click(); await p.getByText('Der Zugang steht nur hier').waitFor();
+    // Videogespräch von beiden Seiten
+    await knopf('Warteraum betreten'); await pruefe('buerger-warteraum'); await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click();
+    await p.getByText('gelesen am').waitFor(); await pruefe('kommune-warteraum'); await knopf('Hereinlassen'); await p.getByText('Gespräch läuft').waitFor(); await pruefe('kommune-gespraech');
+    await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click(); await p.getByText('Gespräch läuft').waitFor(); await pruefe('buerger-gespraech'); await knopf('Gespräch beenden');
+    await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await p.getByLabel('Was wurde besprochen?').fill('Alle Ausweise mitbringen.'); await pruefe('kommune-ergebnis'); await knopf('Ergebnis senden');
+    await p.goto(`${url}beispiel-buerger.html`); await p.getByRole('link', { name: 'Umzug: Antwort lesen' }).click(); await p.getByText('Alle Ausweise mitbringen.').waitFor(); await pruefe('buerger-ergebnis'); await knopf('Frage ist geklärt');
     // Zuschuss durch alle Hände
     await p.goto(`${url}beispiel-buerger.html#zuschuss`); await knopf('Mit Beispiel ausfüllen'); await pruefe('buerger-zuschuss'); await knopf('Antrag absenden'); await h1('Trikots');
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Trikots'); await pruefe('kommune-antrag');
