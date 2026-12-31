@@ -106,6 +106,8 @@ export const start = (s: Seite, fertig: boolean): string => rahmen(s, fertig, {
 </div>
 </div></section>
 
+<section class="breite leitsatz" aria-label="Leitsatz"><p>Wir wollen keinen anderen Staat, sondern einen besseren.</p></section>
+
 <section class="breite geteilt" id="idee" aria-labelledby="idee-titel">
 <h2 class="kern-heading-large" id="idee-titel">Worum es geht</h2>
 <div class="gross">
