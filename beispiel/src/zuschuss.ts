@@ -38,7 +38,7 @@ export interface Antrag extends Angaben {
   verlauf: Ereignis[];
 }
 
-// Erfundene Richtlinie der Demo-Gemeinde
+// Erfundene Richtlinie von Musterstadt
 export const REGEL = { anteil: 50, hoechstbetrag: 250_000, vorlaufWochen: 4, nachweisMonate: 2, topf: 4_000_000 };
 export const ANLAGEN = ['Vereinssatzung', 'Freistellungsbescheid des Finanzamts', 'Kostenplan'];
 export const NAMEN: Record<Rolle, string> = {

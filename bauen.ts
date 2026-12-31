@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { seite as standard, type Seite } from './seite.config.ts';
-import { datenschutz, impressum, start } from './webseite/seiten.ts';
+import { beispielBuerger, beispielKommune, datenschutz, impressum, start } from './webseite/seiten.ts';
 
 const hier = import.meta.dirname;
 
@@ -20,6 +20,8 @@ export function bauen(ziel: string, s: Seite = standard): void {
     ['index.html', start(s, fertig)],
     ['impressum.html', impressum(s, fertig)],
     ['datenschutz.html', datenschutz(s, fertig)],
+    ['beispiel-buerger.html', beispielBuerger(s, fertig)],
+    ['beispiel-kommune.html', beispielKommune(s, fertig)],
   ] as const) writeFileSync(join(ziel, datei), inhalt);
   for (const datei of ['stil.css', 'symbol.svg', 'kern', 'bilder']) cpSync(join(hier, 'webseite', datei), join(ziel, datei), { recursive: true });
 
@@ -36,9 +38,9 @@ export function bauen(ziel: string, s: Seite = standard): void {
     cpSync(join(kern, `dist/fonts/fira-sans/FiraSans-${schnitt}.woff2`), join(ziel, `kern/FiraSans-${schnitt}.woff2`));
   }
 
-  mkdirSync(join(ziel, 'demo'));
-  for (const datei of ['index.html', 'stil.css']) cpSync(join(hier, 'demo', datei), join(ziel, 'demo', datei));
-  execFileSync(process.execPath, [join(hier, 'node_modules/typescript/bin/tsc'), '-p', join(hier, 'tsconfig.demo.json'), '--outDir', join(ziel, 'demo')], { stdio: 'inherit' });
+  mkdirSync(join(ziel, 'beispiel'));
+  cpSync(join(hier, 'beispiel/konto.css'), join(ziel, 'beispiel/konto.css'));
+  execFileSync(process.execPath, [join(hier, 'node_modules/typescript/bin/tsc'), '-p', join(hier, 'tsconfig.beispiel.json'), '--outDir', join(ziel, 'beispiel')], { stdio: 'inherit' });
 }
 
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {

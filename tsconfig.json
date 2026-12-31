@@ -5,5 +5,5 @@
     "strict": true, "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true, "noEmit": true
   },
-  "include": ["*.ts", "webseite", "demo/src", "test"]
+  "include": ["*.ts", "webseite", "beispiel/src", "test"]
 }

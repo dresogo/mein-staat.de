@@ -1,43 +1,38 @@
 // Verbindet Zustand, Adresse und Klicks.
 import {
   ANLAGEN, beispiele, euro, hoechstens, leseEuro, neuerAntrag, plusTage, pruefeEingabe, schritt, tagText,
-  type Aktion, type Angaben, type Antrag, type Fehler, type Rolle,
-} from './model.ts';
-import { ROLLEN, angehaengt, grenzeText, seite, type Ort, type Zustand } from './seiten.ts';
-import { html } from './html.ts';
+  type Aktion, type Angaben, type Antrag, type Fehler,
+} from './zuschuss.ts';
+import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, neueAnfrage, type Schritt, type Seite } from './anfrage.ts';
+import { angehaengt, bereich, grenzeText, rolleFuer, seite, type Zustand } from './seiten.ts';
 
-type Hot = { snapshot(f: () => unknown): void; ready?: (f: (d: unknown) => void) => void; data?: unknown };
-const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
-const SPEICHER = 'vereinszuschuss-demo-1';
+const SPEICHER = 'mein-staat-beispiel-1';
 const heute = () => tagText(new Date());
 const $ = (id: string) => document.getElementById(id);
 
-const anfang = (): Zustand => ({ antraege: beispiele(heute()), felder: {}, anlagen: [] });
+const ICH_BIN = $('konto')!.dataset['seite'] as Seite;
+const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), felder: {}, anlagen: [] });
 let z: Zustand = anfang();
 let fehler: Fehler[] = [];
 
-const gueltig = (d: unknown): d is Zustand => !!d && Array.isArray((d as Zustand).antraege) && !!(d as Zustand).felder && Array.isArray((d as Zustand).anlagen);
-function lade(d: unknown): void {
-  if (gueltig(d)) { z = d; return; }
+const gueltig = (d: unknown): d is Zustand => !!d && Array.isArray((d as Zustand).antraege) && Array.isArray((d as Zustand).anfragen) && !!(d as Zustand).felder && Array.isArray((d as Zustand).anlagen);
+function lade(): void {
   try {
     const s: unknown = JSON.parse(localStorage.getItem(SPEICHER) ?? 'null');
     if (gueltig(s)) z = s;
-  } catch { /* ohne Speicher beginnt die Demo von vorn */ }
+  } catch { /* ohne Speicher beginnt das Beispiel von vorn */ }
 }
 const sichere = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(z)); } catch { /* siehe oben */ } };
 
-function ort(): Ort {
-  const [r = '', ...rest] = location.hash.slice(1).split('-');
-  const rolle = ROLLEN.find((x) => x[0] === r)?.[0] ?? 'verein';
-  return { rolle, seite: rest.join('-') || 'start' };
-}
+const wo = (): string => location.hash.slice(1) || 'start';
 function zeichne(ziel?: 'oben' | 'fehler'): void {
-  const o = ort();
-  $('rollen')!.innerHTML = html`${ROLLEN.map(([r, name, tut]) => html`<a href="#${r}-start" ${o.rolle === r && html`aria-current="true"`}><b>${name}</b><small>${tut}</small></a>`)}`.text;
-  $('inhalt')!.innerHTML = seite(z, o, fehler).text;
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('#kontomenue a')) {
+    if (a.hash === `#${bereich(wo())}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  $('konto')!.innerHTML = seite(z, ICH_BIN, wo(), fehler).text;
   // Stile im HTML verbietet der Server, deshalb hier.
   for (const b of document.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
-  if (ziel === 'oben') { document.querySelector<HTMLElement>('#inhalt h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
+  if (ziel === 'oben') { document.querySelector<HTMLElement>('#konto h1')?.focus({ preventScroll: true }); scrollTo(0, 0); }
   if (ziel === 'fehler') $('fehlerliste')?.focus();
 }
 const melde = (t: string) => { const m = $('meldung')!; m.textContent = t; m.classList.add('da'); clearTimeout(uhr); uhr = window.setTimeout(() => m.classList.remove('da'), 5000); };
@@ -57,12 +52,31 @@ function absenden(): void {
   const n = neuerAntrag(a, z.antraege, heute());
   z.antraege.push(n); leere('zweck', 'beschreibung', 'beginn', 'ende', 'kosten', 'betrag');
   z.anlagen = z.anlagen.filter((x) => !x.startsWith('neu:')); fehler = []; sichere();
-  gehe(`verein-${n.id}`); melde('Antrag eingereicht');
+  gehe(n.id); melde('Antrag eingereicht');
+}
+
+function frageAbsenden(): void {
+  const f: Fehler[] = [];
+  if (!THEMEN.includes(wert('thema'))) f.push({ feld: 'thema', text: 'Wählen Sie ein Thema aus.' });
+  if (!wert('nachricht')) f.push({ feld: 'nachricht', text: 'Schreiben Sie Ihre Frage.' });
+  if (f.length) return zeigeFehler(f);
+  const n = neueAnfrage(wert('thema'), wert('nachricht'), z.anfragen, heute());
+  z.anfragen.push(n); leere('thema', 'nachricht'); fehler = []; sichere(); gehe(n.id); melde('Frage gesendet');
+}
+
+function anfrageTun(was: string, termin = ''): void {
+  const i = z.anfragen.findIndex((a) => a.id === wo());
+  const feld = was === 'auskunft' ? 'auskunft' : 'nachricht';
+  if (['auskunft', 'schreiben'].includes(was) && !wert(feld)) return zeigeFehler([{ feld, text: 'Schreiben Sie eine Nachricht.' }]);
+  const s: Schritt = was === 'auskunft' ? { art: 'antworten', text: wert(feld), angebot: wert('mit-termin') === 'nein' ? [] : freieTermine(z.anfragen, heute()) }
+    : was === 'buchen' ? { art: 'buchen', termin } : was === 'erledigen' ? { art: 'erledigen' } : { art: 'schreiben', text: wert(feld) };
+  z.anfragen[i] = anfrageSchritt(z.anfragen[i]!, ICH_BIN, s, heute());
+  leere('nachricht', 'auskunft', 'mit-termin', 'fuer'); fehler = []; sichere(); zeichne('oben');
+  melde({ auskunft: 'Antwort gesendet', buchen: 'Termin gebucht', erledigen: 'Frage abgeschlossen' }[was] ?? 'Nachricht gesendet');
 }
 
 function tue(art: Aktion['art']): void {
-  const o = ort();
-  const i = z.antraege.findIndex((a) => a.id === o.seite);
+  const i = z.antraege.findIndex((a) => a.id === wo());
   const a = z.antraege[i] as Antrag;
   const pflicht = (feld: string, text: string): Fehler[] => (wert(feld) ? [] : [{ feld, text }]);
   let f: Fehler[] = [];
@@ -88,17 +102,22 @@ function tue(art: Aktion['art']): void {
     default: akt = { art };
   }
   if (f.length) return zeigeFehler(f);
-  z.antraege[i] = schritt(a, o.rolle, akt, heute());
+  z.antraege[i] = schritt(a, rolleFuer(a, ICH_BIN), akt, heute());
   leere('frage', 'antwort', 'hinweis', 'art', 'bewilligt', 'begruendung', 'ausgaben', 'bericht', 'fuer');
   z.anlagen = z.anlagen.filter((x) => !x.startsWith(`${a.id}:`));
   fehler = []; sichere(); zeichne('oben'); melde(z.antraege[i]!.verlauf.at(-1)!.was);
 }
 
-/** Füllt Vorschläge vor, damit niemand in der Demo Text erfinden muss. */
+/** Füllt Vorschläge vor, damit niemand Text erfinden muss. */
 function vorbelegen(): void {
-  const o = ort();
-  const a = z.antraege.find((x) => x.id === o.seite);
-  if (!a || !(o.rolle === 'amt' && a.status === 'eingereicht')) return;
+  if (ICH_BIN !== 'kommune') return;
+  const q = z.anfragen.find((x) => x.id === wo() && x.status === 'offen');
+  if (q && z.felder['fuer'] !== q.id) {
+    leere('mit-termin'); z.felder['fuer'] = q.id;
+    z.felder['auskunft'] = q.nachrichten.length === 1 ? BAUSTEINE[q.thema] ?? '' : '';
+  }
+  const a = z.antraege.find((x) => x.id === wo());
+  if (a?.status !== 'eingereicht') return;
   if (z.felder['fuer'] === a.id) return;
   leere('frage', 'art', 'bewilligt', 'begruendung');
   z.felder['fuer'] = a.id;
@@ -116,11 +135,13 @@ function kopiere(): void {
 }
 
 document.addEventListener('click', (e) => {
+  if ((e.target as Element).closest('.sprung')) { e.preventDefault(); document.querySelector<HTMLElement>('#konto h1')?.focus(); return; }
   const t = (e.target as Element).closest<HTMLElement>('[data-tun],[data-zu]');
   if (!t) return;
   if (t.dataset['zu']) { e.preventDefault(); $(t.dataset['zu'])?.focus(); return; }
   const was = t.dataset['tun']!;
-  if (was === 'neustart') { z = anfang(); fehler = []; sichere(); gehe('verein-start'); melde('Demo zurückgesetzt'); return; }
+  if (was === 'neustart') { z = anfang(); fehler = []; sichere(); gehe('start'); melde('Das Beispiel beginnt von vorn'); return; }
+  if (['buchen', 'erledigen', 'schreiben', 'auskunft'].includes(was)) return anfrageTun(was, t.dataset['wert']);
   if (was === 'kopieren') return kopiere();
   if (was === 'anlage') {
     const w = t.dataset['wert']!;
@@ -135,15 +156,15 @@ document.addEventListener('click', (e) => {
   }
   tue(was as Aktion['art']);
 });
-document.addEventListener('submit', (e) => { e.preventDefault(); absenden(); });
+document.addEventListener('submit', (e) => { e.preventDefault(); if ((e.target as Element).id === 'frage') frageAbsenden(); else absenden(); });
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
-  z.felder[t.name] = t.value; sichere();
+  z.felder[t.name] = t.type === 'checkbox' ? (t.checked ? 'ja' : 'nein') : t.value; sichere();
   if (t.name === 'kosten') { const g = $('grenze'); if (g) g.textContent = grenzeText(z); }
   if (t.name === 'art') $('nur-ja')!.hidden = t.value === 'ablehnen';
 });
 addEventListener('hashchange', () => { fehler = []; vorbelegen(); zeichne('oben'); });
+// Sind beide Ansichten in zwei Fenstern offen, sieht jede sofort, was die andere tut.
+addEventListener('storage', (e) => { if (e.key === SPEICHER) { lade(); vorbelegen(); zeichne(); } });
 
-const start = (d: unknown) => { lade(d); vorbelegen(); zeichne(); };
-hot?.snapshot(() => z);
-if (hot?.ready) hot.ready(start); else start(hot?.data);
+lade(); vorbelegen(); zeichne();

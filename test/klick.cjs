@@ -1,4 +1,4 @@
-// Öffnet dist/ im Browser, folgt den Links in die Demo und prüft Breite und Barrierefreiheit.
+// Öffnet dist/ im Browser, spielt beide Beispielkonten durch und prüft Breite und Barrierefreiheit.
 // Aufruf: node test/klick.cjs [Ordner für Bilder]. Braucht Playwright.
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
@@ -32,7 +32,7 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.goto(url); await pruefe('start');
     await p.getByText('Ist das eine Seite des Staates?').click(); await p.getByText('Dahinter steht eine Privatperson').waitFor();
     await p.getByRole('link', { name: 'Kämmerei zahlt' }).click();
-    await p.locator('#rollen a[aria-current]', { hasText: 'Kämmerei' }).waitFor();
+    await p.getByRole('heading', { name: 'Vereinsförderung im Haushalt' }).waitFor(); await pruefe('kommune-haushalt');
     for (const s of ['impressum', 'datenschutz']) { await p.goto(`${url}${s}.html`); await pruefe(s); }
     await p.goto(url); await p.getByRole('link', { name: 'Jetzt bewerben' }).click();
     await p.getByRole('heading', { name: 'Zur Mitarbeit bewerben' }).waitFor(); await pruefe('bewerbung-1');
@@ -62,9 +62,28 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.getByLabel('Ihre Nachricht').fill('Bitte auch Anträge für Hallenzeiten.'); await p.waitForTimeout(3200);
     await p.getByRole('button', { name: 'Nachricht abschicken' }).click();
     await p.getByRole('heading', { name: 'Danke, Ihre Nachricht' }).waitFor(); await pruefe('kritik-fertig');
-    await p.goto(url); await p.getByRole('link', { name: 'Demo ausprobieren' }).click();
-    await p.getByRole('heading', { level: 1 }).waitFor(); await pruefe('demo');
-    await p.getByRole('link', { name: 'Zurück zu mein-staat.de' }).click(); await p.waitForURL(/index\.html$/);
+    const h1 = (t) => p.getByRole('heading', { level: 1, name: t }).waitFor();
+    const knopf = (t) => p.getByRole('button', { name: t }).click();
+    await p.goto(url); await p.getByRole('link', { name: 'Als Bürger ansehen' }).first().click(); await h1('Guten Tag'); await pruefe('buerger-start');
+    // Frage stellen, als Kommune beantworten, als Bürger den Termin buchen
+    await p.locator('#kontomenue').getByText('Anliegen').click(); await h1('Anliegen'); await pruefe('buerger-anliegen');
+    await p.getByRole('link', { name: 'Frage stellen' }).click(); await h1('Frage ans'); await knopf('Frage absenden');
+    await p.getByText('Bitte 2 Angaben prüfen').waitFor(); await pruefe('buerger-frage-fehler');
+    await p.getByLabel('Thema').selectOption('Umzug'); await p.getByLabel('Ihre Frage').fill('Was muss ich <b>mitbringen</b>?'); await knopf('Frage absenden');
+    await h1('Umzug'); await p.getByText('<b>mitbringen</b>').waitFor(); await pruefe('buerger-vorgang');
+    await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Umzug'); await pruefe('kommune-frage');
+    await knopf('Antwort senden'); await p.getByText('wählt einen Termin').waitFor();
+    await p.locator('#kontomenue').getByText('Heute').click(); await h1('Heute in'); await pruefe('kommune-heute');
+    await p.locator('#kontomenue').getByText('Vorgänge').click(); await h1('Vorgänge'); await pruefe('kommune-vorgaenge');
+    await p.goto(`${url}beispiel-buerger.html`); await p.getByRole('link', { name: 'Umzug: Termin wählen' }).click(); await pruefe('buerger-termin');
+    await p.locator('.termine button').first().click(); await p.getByText('Der Termin steht auch').waitFor();
+    // Zuschuss durch alle Hände
+    await p.goto(`${url}beispiel-buerger.html#zuschuss`); await knopf('Mit Beispiel ausfüllen'); await pruefe('buerger-zuschuss'); await knopf('Antrag absenden'); await h1('Trikots');
+    await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Trikots'); await pruefe('kommune-antrag');
+    await knopf('Zur Freigabe geben'); await p.getByText('übernimmt Robin Vorlage').waitFor(); await pruefe('kommune-freigabe');
+    await knopf('Freigeben und zustellen'); await knopf('Als ausgezahlt vermerken');
+    await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click(); await p.getByRole('heading', { name: 'Verwendungsnachweis einreichen' }).waitFor(); await pruefe('buerger-nachweis');
+    await p.getByRole('link', { name: 'Beispiel verlassen' }).click(); await p.waitForURL(/index\.html$/);
     await p.close();
   }));
   await b.close();

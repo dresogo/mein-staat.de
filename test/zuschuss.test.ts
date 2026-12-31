@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { schritt, neuerAntrag, beispiele, leseEuro, hoechstens, plusMonate, pruefeEingabe, pruefpunkte, topf, zuViel, REGEL, ANLAGEN } from '../demo/src/model.ts';
-import type { Angaben } from '../demo/src/model.ts';
+import { schritt, neuerAntrag, beispiele, leseEuro, hoechstens, plusMonate, pruefeEingabe, pruefpunkte, topf, zuViel, REGEL, ANLAGEN } from '../beispiel/src/zuschuss.ts';
+import type { Angaben } from '../beispiel/src/zuschuss.ts';
 
 const H = '2027-01-10';
 const an: Angaben = { zweck: 'Trikots', beschreibung: 'Neue Trikots für die Mädchenmannschaft.', beginn: '2027-03-01', ende: '2027-04-01', kosten: 300_000, betrag: 150_000, anlagen: [...ANLAGEN] };
