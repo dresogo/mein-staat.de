@@ -38,14 +38,17 @@ export const DATEIEN: Record<Seite, string[]> = {
   kommune: ['Merkblatt Umzug.pdf', 'Vordruck Vollmacht.pdf'],
 };
 
+/** Zählt Werktage ohne Feiertage. */
+export function plusWerktage(tag: string, anzahl: number): string {
+  for (let n = 0; n < anzahl;) { tag = plusTage(tag, 1); if (![0, 6].includes(alsDatum(tag).getDay())) n++; }
+  return tag;
+}
 export const ANTWORT_WERKTAGE = 3;
-/** Bis wann das Amt antworten will. Zählt Werktage ohne Feiertage, ab der ersten unbeantworteten Nachricht. */
+/** Bis wann das Amt antworten will. Zählt ab der ersten unbeantworteten Nachricht. */
 export function antwortBis(a: Anfrage): string | undefined {
   if (a.status !== 'offen') return undefined;
   const letzteAntwort = a.nachrichten.map((n) => n.von).lastIndexOf('kommune');
-  let tag = (a.nachrichten[letzteAntwort + 1] ?? a.nachrichten.at(-1)!).am;
-  for (let n = 0; n < ANTWORT_WERKTAGE;) { tag = plusTage(tag, 1); if (![0, 6].includes(alsDatum(tag).getDay())) n++; }
-  return tag;
+  return plusWerktage((a.nachrichten[letzteAntwort + 1] ?? a.nachrichten.at(-1)!).am, ANTWORT_WERKTAGE);
 }
 
 export const ungelesen = (a: Anfrage, seite: Seite): number => a.nachrichten.filter((n) => n.von !== seite && !n.gelesen).length;

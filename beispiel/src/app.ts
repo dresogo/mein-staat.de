@@ -5,9 +5,10 @@ import {
 } from './zuschuss.ts';
 import { BAUSTEINE, THEMEN, anfrageSchritt, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Schritt, type Seite } from './anfrage.ts';
 import { alleEintraege, alsEntwurf, ausEntwurf, beispielSuchen, pruefeEntwurf, zaehle, type Entwurf, type Feld } from './wegweiser.ts';
+import { FOTOS, beispielMaengel, handle, neuerMangel, pruefeMangel, zusammenlegen, type Handlung } from './mangel.ts';
 import { html, Html } from './html.ts';
 import { neuerTermin, standardZeiten } from './termine.ts';
-import { INHABER, leseWechsel, rolleImAntrag, siehtAnfrage, siehtAntrag, istFuer, istRolle } from './konten.ts';
+import { INHABER, leseWechsel, rolleImAntrag, siehtAnfrage, siehtAntrag, siehtMeldung, istFuer, istRolle } from './konten.ts';
 import { angehaengt, bereich, grenzeText, kontoVon, menue, schalter, seite, type Zustand } from './seiten.ts';
 
 const SPEICHER = 'mein-staat-beispiel-2';
@@ -15,7 +16,7 @@ const heute = () => tagText(new Date());
 const $ = (id: string) => document.getElementById(id);
 
 const ICH_BIN = $('konto')!.dataset['seite'] as Seite;
-const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [] });
+const anfang = (): Zustand => ({ anfragen: beispielAnfragen(heute()), antraege: beispiele(heute()), maengel: beispielMaengel(heute()), felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [] });
 let z: Zustand = anfang();
 let fehler: Fehler[] = [];
 
@@ -26,6 +27,7 @@ function lade(): void {
     if (gueltig(s)) z = { ...anfang(), ...s }; // ältere Stände kennen den Wegweiser und die Konten noch nicht
     if (!istFuer(z.fuer)) z.fuer = 'ich';
     if (!istRolle(z.rolle)) z.rolle = 'buero';
+    if (!Array.isArray(z.maengel)) z.maengel = beispielMaengel(heute());
     if (!Array.isArray(z.ausgeblendet)) z.ausgeblendet = [];
     z.geaendert = z.geaendert.map((e) => ({ ...e, lage: e.lage ?? alleEintraege([]).find((x) => x.id === e.id)?.lage ?? '' }));
   } catch { /* ohne Speicher beginnt das Beispiel von vorn */ }
@@ -143,6 +145,45 @@ function tue(art: Aktion['art']): void {
   fehler = []; sichere(); zeichne('oben'); melde(z.antraege[i]!.verlauf.at(-1)!.was);
 }
 
+/* ---------- Mängel ---------- */
+function mangelAbsenden(): void {
+  const e = { art: wert('m-art'), ort: wert('m-ort'), text: wert('m-text'), foto: angehaengt(z, 'mangel').includes(FOTOS[0]!) };
+  const f = pruefeMangel(e);
+  if (f.length) return zeigeFehler(f.map((x) => ({ feld: `m-${x.feld}`, text: x.text })));
+  const n = neuerMangel(e, z.maengel, heute(), INHABER[z.fuer]);
+  z.maengel.push(n); leere('m-art', 'm-ort', 'm-text'); ohneAnlagen('mangel'); fehler = []; sichere(); gehe(n.id); melde('Meldung gesendet');
+}
+/** Zu jedem Schritt: das Pflichtfeld, was fehlt, und die Bestätigung. */
+const AM_MANGEL: Record<string, [string, string, string]> = {
+  mitmelden: ['', '', 'Gespeichert'], freigeben: ['m-frei-text', 'Beschreiben Sie den Mangel.', 'Meldung veröffentlicht'],
+  fragen: ['m-frage', 'Schreiben Sie, was Sie wissen möchten.', 'Rückfrage gesendet'], antworten: ['m-nachricht', 'Schreiben Sie eine Antwort.', 'Antwort gesendet'],
+  berichten: ['m-bericht', 'Schreiben Sie, wie der Stand ist.', 'Zwischenstand gesendet'], beheben: ['m-bericht', 'Schreiben Sie, was gemacht wurde.', 'Als behoben gemeldet'],
+  weitergeben: ['m-stelle', 'Wählen Sie ein Amt aus.', 'Weitergegeben'], ablehnen: ['m-grund', 'Begründen Sie, warum es nicht geht.', 'Meldung geschlossen'],
+  widersprechen: ['m-nachricht', 'Schreiben Sie, was noch kaputt ist.', 'Ans Amt zurückgegeben'], zusammenlegen: ['m-original', 'Wählen Sie die passende Meldung aus.', 'Meldungen zusammengelegt'],
+};
+const MANGELFELDER = ['m-frei-ort', 'm-frei-text', 'm-foto', 'm-frage', 'm-bericht', 'm-stelle', 'm-grund', 'm-original'];
+function mangelTun(was: string): void {
+  const m = z.maengel.find((x) => x.id === wo());
+  const schritt = Object.hasOwn(AM_MANGEL, was) ? AM_MANGEL[was] : undefined;
+  if (!m || !schritt || (was !== 'mitmelden' && !siehtMeldung(m, kontoVon(z, ICH_BIN)))) return;
+  const [feld, fehlt, getan] = schritt;
+  const text = feld && wert(feld);
+  const f: Fehler[] = was === 'freigeben' && !wert('m-frei-ort') ? [{ feld: 'm-frei-ort', text: 'Beschreiben Sie den Ort.' }] : [];
+  if (feld && !text) f.push({ feld, text: fehlt });
+  if (f.length) return zeigeFehler(f);
+  try {
+    if (was === 'zusammenlegen') z.maengel = zusammenlegen(z.maengel, m.id, text, heute());
+    else {
+      const h = { art: was, text, stelle: text, ort: wert('m-frei-ort'), foto: wert('m-foto') === 'ja' } as Handlung;
+      const n = handle(m, ICH_BIN, INHABER[z.fuer], h, heute());
+      z.maengel = z.maengel.map((x) => (x.id === m.id ? n : x));
+    }
+  } catch { return zeigeFehler([{ feld: feld || 'konto', text: 'Das geht gerade nicht. Kürzen Sie den Text oder laden Sie die Seite neu.' }]); }
+  // Beide Seiten teilen sich den Speicher, jede leert nur ihre eigenen Felder.
+  leere(...(ICH_BIN === 'kommune' ? ['fuer', ...MANGELFELDER] : ['m-nachricht'])); fehler = []; vorbelegen(); sichere(); melde(getan);
+  if (was === 'weitergeben') gehe('start'); else zeichne('oben');
+}
+
 /* ---------- Wegweiser ---------- */
 const FELDER: Feld[] = ['was', 'kurz', 'unterlagen', 'gut', 'stelle', 'adresse', 'worte', 'lage'];
 const seitenId = (): string => wo().slice('seite-'.length);
@@ -192,8 +233,8 @@ function zeitenSpeichern(form: HTMLFormElement): void {
 
 /** Angefangene Texte gehören zum Konto, in dem sie geschrieben wurden. Beim Wechseln verschwinden sie, der Zuschussantrag bleibt beim Verein liegen. */
 const EIGENE: Record<Seite, string[]> = {
-  buerger: ['thema', 'nachricht', 'ort', 'absage', 'antwort', 'ausgaben', 'bericht', 'suchwort', 'gesucht'],
-  kommune: ['fuer', 'auskunft', 'mit-termin', 'mit-video', 'notiz', 'ergebnis', 'absage', 'frage', 'art', 'bewilligt', 'begruendung', 'hinweis', ...FELDER.map((x) => `w-${x}`)],
+  buerger: ['thema', 'nachricht', 'ort', 'absage', 'antwort', 'ausgaben', 'bericht', 'suchwort', 'gesucht', 'm-art', 'm-ort', 'm-text', 'm-nachricht'],
+  kommune: ['fuer', 'auskunft', 'mit-termin', 'mit-video', 'notiz', 'ergebnis', 'absage', 'frage', 'art', 'bewilligt', 'begruendung', 'hinweis', ...MANGELFELDER, ...FELDER.map((x) => `w-${x}`)],
 };
 /** Adressen wie #als-kasse/vf-014 wechseln erst das Konto und führen dann ans Ziel. Nur im Beispiel, echte Konten brauchen eine Anmeldung. */
 function wechsle(): void {
@@ -225,6 +266,8 @@ function vorbelegen(): void {
     leere('mit-termin', 'mit-video'); z.felder['fuer'] = q.id;
     z.felder['auskunft'] = q.nachrichten.length === 1 ? BAUSTEINE[q.thema] ?? '' : '';
   }
+  const m = z.maengel.find((x) => x.id === wo() && siehtMeldung(x, kontoVon(z, ICH_BIN)));
+  if (m && z.felder['fuer'] !== m.id) { leere(...MANGELFELDER); Object.assign(z.felder, { fuer: m.id, 'm-frei-ort': m.ort, 'm-frei-text': m.text }); }
   const a = z.antraege.find((x) => x.id === wo());
   if (z.rolle !== 'foerderung' || a?.status !== 'eingereicht') return;
   if (z.felder['fuer'] === a.id) return;
@@ -254,6 +297,7 @@ document.addEventListener('click', (e) => {
   const was = t.dataset['tun']!;
   if (was === 'neustart') { z = anfang(); fehler = []; sichere(); gehe('start'); melde('Das Beispiel beginnt von vorn'); return; }
   if (was in GETAN) return anfrageTun(was, t.dataset['wert']);
+  if (was.startsWith('m-')) return mangelTun(was.slice(2));
   if (was === 'termin') return terminBuchen(t.dataset['wert']!);
   if (was === 'suchezu') { leere('suchwort', 'gesucht'); sichere(); zeichne('oben'); return; }
   if (was === 'ausblenden') { z.ausgeblendet = [...z.ausgeblendet, t.dataset['wert']!]; sichere(); zeichne('oben'); melde('Vorschlag ausgeblendet'); return; }
@@ -277,6 +321,7 @@ document.addEventListener('submit', (e) => {
   if (form.classList.contains('zuordnen')) return zuordnen(form);
   switch (form.id) {
     case 'frage': return frageAbsenden();
+    case 'mangel': return mangelAbsenden();
     case 'suche': return sucheTun();
     case 'seite': return seiteSpeichern();
     case 'zeiten': return zeitenSpeichern(form);

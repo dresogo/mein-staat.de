@@ -107,6 +107,10 @@ export const EINTRAEGE: Eintrag[] = [
     unterlagen: ['EU-Heimtierausweis, ihn stellt die Tierarztpraxis aus', 'Mikrochip', 'Gültige Impfung gegen Tollwut'],
     gut: 'Seit dem 22. April 2026 gelten neue Regeln der EU. Für Länder außerhalb der EU kann mehr nötig sein.',
     stelle: 'Bundesministerium für Landwirtschaft, Ernährung und Heimat', adresse: 'https://www.bmleh.de/DE/themen/tiere/haus-und-zootiere/reisen-hunde-katzen-frettchen.html', worte: ['reise', 'urlaub', 'heimtierausweis', 'katze', 'tollwut'], lage: 'reisen', geprueft: AM },
+  { id: 'mangel', was: 'Mangel in der Stadt', kurz: 'Melden Sie, was in Musterstadt kaputt oder verschmutzt ist, zum Beispiel ein Schlagloch oder eine dunkle Straßenlampe.',
+    unterlagen: [],
+    gut: 'Bei Gefahr rufen Sie sofort an: Feuerwehr und Rettungsdienst 112, Polizei 110. Meldungen hier liest das Amt nur zu den Arbeitszeiten.',
+    stelle: 'Tiefbauamt, Bauhof, Grünflächenamt oder Stadtwerke, je nach Mangel', adresse: '', worte: ['schlagloch', 'straßenschaden', 'straßenlampe', 'laterne', 'gehweg', 'spielplatz', 'ampel', 'verkehrsschild', 'schaden', 'kaputt', 'defekt', 'abgeladen', 'mängel'], lage: 'verkehr', fuer: ['ich', 'verein', 'firma'], antrag: 'mangel', geprueft: AM },
 ];
 
 /** Geänderte Seiten ersetzen die mitgelieferten, neue kommen dahinter. */

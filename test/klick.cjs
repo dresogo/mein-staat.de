@@ -122,6 +122,26 @@ const beanstande = (...t) => { schlecht++; console.log(...t); };
     await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click(); await p.getByText('Gespräch läuft').waitFor(); await pruefe('buerger-gespraech'); await knopf('Gespräch beenden');
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await p.getByLabel('Was wurde besprochen?').fill('Alle Ausweise mitbringen.'); await pruefe('kommune-ergebnis'); await knopf('Ergebnis senden');
     await p.goto(`${url}beispiel-buerger.html`); await p.getByRole('link', { name: 'Umzug: Antwort lesen' }).click(); await p.getByText('Alle Ausweise mitbringen.').waitFor(); await pruefe('buerger-ergebnis'); await knopf('Frage ist geklärt');
+    // Mangel melden, vom Tiefbauamt weitergeben, beim Bauhof prüfen und beheben, als Bürger widersprechen
+    await p.goto(`${url}beispiel-buerger.html`); await p.getByLabel('Wobei brauchen Sie Hilfe?').fill('Schlagloch'); await p.keyboard.press('Enter');
+    await p.getByRole('link', { name: 'Mangel in der Stadt' }).click(); await h1('Mangel in der Stadt'); await pruefe('mangel-seite'); await p.getByRole('link', { name: 'Was schon gemeldet ist' }).click(); await h1('Gemeldete Mängel'); await pruefe('mangel-liste');
+    await p.getByRole('link', { name: 'Schlagloch' }).click(); await h1('Schlagloch'); await knopf('Ja, das sehe ich auch'); await p.getByText('Sie sind dabei').waitFor(); await pruefe('mangel-oeffentlich');
+    await p.goto(`${url}beispiel-buerger.html#mangel`); await h1('Mangel melden'); await knopf('Meldung absenden'); await p.getByText('Bitte 3 Angaben prüfen').waitFor(); await pruefe('mangel-fehler');
+    await p.getByLabel('Was ist kaputt?').selectOption('strasse'); await p.getByLabel('Wo ist es?').fill('Musterweg 3, bei Familie Beispiel'); await p.getByLabel('Was haben Sie gesehen?').fill('Eine <b>Gehwegplatte</b> steht hoch.');
+    await p.locator('summary', { hasText: 'Foto anhängen' }).click(); await knopf('Beispieldatei anhängen: Foto vom Mangel.jpg'); await pruefe('mangel-neu'); await knopf('Meldung absenden');
+    await h1('Schlagloch oder'); await p.getByText('<b>Gehwegplatte</b>').waitFor(); await pruefe('mangel-gemeldet');
+    await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Schlagloch oder'); await pruefe('amt-mangel');
+    await p.locator('#kontomenue').getByText('Heute').click(); await h1('Heute'); await pruefe('amt-heute'); await p.locator('#kontomenue').getByText('Vorgänge').click(); await h1('Vorgänge'); await pruefe('amt-vorgaenge');
+    await p.goto(`${url}beispiel-kommune.html#mm-019`); await p.getByLabel('Gehört zu').selectOption('mm-018'); await knopf('Zusammenlegen'); await p.getByText('Weiter geht es bei').waitFor(); await pruefe('amt-doppelt');
+    await p.goto(`${url}beispiel-kommune.html#mm-021`); await p.locator('summary', { hasText: 'An ein anderes Amt' }).click(); await knopf('Weitergeben'); await p.getByText('Bitte eine Angabe prüfen').waitFor(); await pruefe('amt-fehler');
+    await p.getByLabel('Zuständiges Amt').selectOption('Bauhof'); await knopf('Weitergeben'); await h1('Heute');
+    await p.goto(`${url}beispiel-kommune.html#mm-021`); await h1('Nicht gefunden'); await p.goto(`${url}beispiel-kommune.html#als-bauhof/mm-021`); await h1('Schlagloch oder');
+    await p.locator('summary', { hasText: 'Rückfrage stellen' }).click(); await p.getByLabel('Ihre Frage').fill('Auf welcher Seite?'); await knopf('Rückfrage senden'); await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click();
+    await p.getByLabel('Ihre Antwort').fill('Rechts.'); await pruefe('mangel-rueckfrage'); await knopf('Antwort senden'); await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click();
+    await p.getByLabel('Ort').fill('Musterweg 3'); await knopf('Übernehmen und veröffentlichen'); await p.getByRole('heading', { name: 'Wie ist der Stand?' }).waitFor(); await pruefe('amt-arbeit');
+    await p.goto(`${url}beispiel-buerger.html#als-verein/mm-021`); await h1('Schlagloch oder'); await p.getByText('Haben Sie das auch gesehen?').waitFor(); if (await p.getByText('Familie Beispiel').count()) beanstande(name, 'Ungeprüfter Ort ist öffentlich');
+    await p.goto(`${url}beispiel-kommune.html#mm-021`); await p.getByLabel('Nachricht').fill('Die Platte liegt wieder eben.'); await knopf('Als behoben melden'); await p.getByRole('link', { name: 'Als Kim Beispiel ansehen' }).click();
+    await p.locator('summary', { hasText: 'Ist es noch nicht' }).click(); await p.getByLabel('Was ist noch kaputt?').fill('Sie wackelt noch.'); await pruefe('mangel-behoben'); await knopf('Ans Amt zurückgeben'); await p.getByText('kümmert sich darum').waitFor();
     // Zuschuss durch alle Hände
     await p.goto(`${url}beispiel-buerger.html#als-verein/zuschuss`); await knopf('Mit Beispiel ausfüllen'); await pruefe('buerger-zuschuss'); await knopf('Antrag absenden'); await h1('Trikots');
     await p.getByRole('link', { name: 'Als Musterstadt ansehen' }).click(); await h1('Trikots'); await pruefe('kommune-antrag');

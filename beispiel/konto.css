@@ -27,7 +27,7 @@ small{display:block;color:var(--leise);font-size:1rem}
 .stationen .fertig{background:var(--blau);color:#fff}.stationen .fertig small{color:#fff}.stationen .jetzt{background:light-dark(#ffe08a,#7a5200)}.stationen .jetzt small{color:inherit}
 .liste{width:100%;border-collapse:collapse}.liste td:last-child,.liste th:last-child{white-space:nowrap;text-align:end}.liste td{vertical-align:top}.liste td:first-child a{line-height:inherit}
 .aufgabe{border:2px solid var(--akzent);border-radius:8px;padding:24px}details.aufgabe{border:1px solid var(--linie)}
-summary{cursor:pointer;min-height:32px}details[open]>summary{margin-bottom:16px}details .knoepfe{margin-top:16px}
+summary{cursor:pointer;min-height:32px}details[open]>summary{margin-bottom:16px}details .knoepfe{margin-top:16px}details.aufgabe>.kern-alert{margin-bottom:16px}details.aufgabe>.neben{margin-top:12px}
 .knoepfe{display:flex;gap:12px;flex-wrap:wrap}.nebeneinander{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.formular{max-width:760px;gap:32px}.formular>button{justify-self:start}.formular fieldset{border:0;padding:0;margin:0}
 .kern-form-input,.kern-form-input__input{width:100%;max-width:none}.kern-fieldset__body{display:grid;gap:20px}
 .unterlagen,.punkte,.verlauf{list-style:none;padding:0}.unterlagen li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--linie);flex-wrap:wrap}
