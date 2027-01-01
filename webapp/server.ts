@@ -290,6 +290,8 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         clearTimeout(frist);
         const [status, t] = await nimm(anfrage, schluessel);
         if (status === 204) return sende(204, '', {});
+        // Eine etwas zu große Datei erst zu Ende annehmen und verwerfen. Sonst bricht vor allem Windows die Verbindung ab, und niemand sieht, woran es lag.
+        if (status === 413 && Number(anfrage.headers['content-length']) <= 5 * DATEI) await new Promise<void>((ok) => { const t = setTimeout(ok, 15_000); anfrage.once('close', ok).once('end', () => { clearTimeout(t); ok(); }).resume(); });
         antwort.setHeader('connection', 'close'); // der Rest der Datei interessiert nicht mehr
         return text(status, t);
       }
