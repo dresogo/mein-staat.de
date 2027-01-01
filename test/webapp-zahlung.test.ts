@@ -41,7 +41,7 @@ test('Bezahlen in der Webapp', { skip: hindernis }, async (t) => {
     assert.ok(s.includes('action="/bezahlen"') && s.includes('Es fließt kein Geld') && !s.includes('l-zahlen'));
   });
 
-  await t.test('[32] Niemand kann die eigene Zahlung selbst bestätigen', async () => {
+  await t.test('[20] Niemand kann die eigene Zahlung selbst bestätigen', async () => {
     await toni.app('an-014', { was: 'l-zahlen' });
     assert.equal(await stand('an-014'), 'zahlung');
     await assert.rejects(a.db.app.begin(async (sql) => { await sql`select set_config('app.inhaber', 'p4', true)`; await sql`insert into zahlungen (vorgang, inhaber, betrag, anfrage) values ('an-014', 'p4', 1, 'x')`; }), /permission denied/);
@@ -49,7 +49,7 @@ test('Bezahlen in der Webapp', { skip: hindernis }, async (t) => {
     await assert.rejects(a.besitzer`update vorgaenge set daten = jsonb_set(daten, '{gebuehr}', '1') where id = 'an-014'`, /nicht erlaubt/);
   });
 
-  await t.test('[22] Fremde Zahlungen sieht und beginnt niemand', async () => {
+  await t.test('[19] Fremde Zahlungen sieht und beginnt niemand', async () => {
     const mina = await a.browser('mina'); const amt = await a.browser('standesamt');
     for (const c of [mina.keks(), amt.keks(), '']) assert.equal((await geh(c, 'an-014')).status, 303);
     assert.equal((await a.rufe('POST', '/bezahlen', { cookie: toni.keks(), origin: 'http://boese.example', 'content-type': 'application/x-www-form-urlencoded' }, 'vorgang=an-014')).status, 403);
@@ -68,7 +68,7 @@ test('Bezahlen in der Webapp', { skip: hindernis }, async (t) => {
     assert.equal(Math.round(z.betrag * 100), (await zahlungen('an-014'))[0]!.betrag);
   });
 
-  await t.test('[32] Zurückkommen allein zählt nicht als Zahlung, und niemand zahlt doppelt', async () => {
+  await t.test('[20] Zurückkommen allein zählt nicht als Zahlung, und niemand zahlt doppelt', async () => {
     const r = await a.rufe('GET', '/zurueck?v=an-014&status=PAYED', { cookie: toni.keks(), 'sec-fetch-site': 'cross-site' });
     assert.equal(a.ziel(r), '/#an-014');
     assert.equal(a.ziel(await a.rufe('GET', '/zurueck?v=//boese.example')), '/');
@@ -108,7 +108,7 @@ test('Bezahlen in der Webapp', { skip: hindernis }, async (t) => {
     assert.equal((await geh(toni.keks(), 'an-014')).status, 303);
   });
 
-  await t.test('[32] Eine zu kleine oder vertauschte Zahlung wird nicht verbucht und löst Alarm aus', async () => {
+  await t.test('[20] Eine zu kleine oder vertauschte Zahlung wird nicht verbucht und löst Alarm aus', async () => {
     const buero = await a.browser('buero'); const sascha = await a.browser('sascha');
     await buero.app('an-011', { was: 'l-annehmen' });
     assert.equal(await stand('an-011'), 'zahlung');

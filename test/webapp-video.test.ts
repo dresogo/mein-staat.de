@@ -8,13 +8,13 @@ test('Videogespräch in der Webapp', { skip: hindernis }, async (t) => {
   let a!: Aufbau; let sascha!: Awaited<ReturnType<Aufbau['browser']>>; let buero = sascha;
   before(async () => {
     a = await aufbau(); sascha = await a.browser('sascha'); buero = await a.browser('buero');
-    await a.besitzer`update vorgaenge set daten = daten || '{"termin":"2030-01-07T10:00","video":"geplant"}' where id = 'fr-042'`;
+    await a.besitzer`update vorgaenge set daten = daten || '{"termin":"2030-01-07 10:00","video":"geplant"}' where id = 'fr-042'`;
   });
   after(async () => { await a.stoppe(); });
   const link = (s: string): string => /href="([^"]+)" target="_blank" rel="noopener noreferrer"/.exec(s)?.[1] ?? '';
   let raum = '';
 
-  await t.test('[22] Ohne Zutun des Amtes gibt es keinen Raum', async () => {
+  await t.test('[19] Ohne Zutun des Amtes gibt es keinen Raum', async () => {
     await sascha.app('fr-042', { was: 'hereinlassen' }).catch(() => {});
     const s = (await sascha.app('fr-042', { was: 'warten' })).inhalt;
     assert.ok(s.includes('Sie sind im Warteraum') && !link(s)); assert.equal(a.dienste.raeume.size, 0);
@@ -28,7 +28,7 @@ test('Videogespräch in der Webapp', { skip: hindernis }, async (t) => {
     assert.deepEqual([...a.dienste.raeume.values()][0]!.anfrage, { password: null, enable_sip: false, waiting_room: false }); // kein Name, kein Anliegen
   });
 
-  await t.test('[22] Andere bekommen den Link nicht, auch nicht aus der Datenbank', async () => {
+  await t.test('[19] Andere bekommen den Link nicht, auch nicht aus der Datenbank', async () => {
     for (const k of ['mina', 'kim', 'steuer']) assert.ok(!(await (await a.browser(k)).app('fr-042')).inhalt.includes('/video/'), k);
     const sieht = (inhaber: string) => a.db.app.begin(async (sql) => { await sql`select set_config('app.inhaber', ${inhaber}, true)`; return (await sql`select link from raeume`).length; });
     const [x] = await a.besitzer<{ inhaber: string }[]>`select inhaber from vorgaenge where id = 'fr-042'`;

@@ -1,4 +1,33 @@
 {
-  "sicherungen": ["E:\\mein-staat-sicherungen"],
-  "protokoll": "E:\\mein-staat-protokoll"
+  "sicherungen": [
+    "E:\\mein-staat-sicherungen"
+  ],
+  "protokoll": "E:\\mein-staat-protokoll",
+  "bundid": {
+    "anmeldung": "https://int.id.bund.de/idp/profile/SAML2/Redirect/SSO",
+    "gegenueber": "https://int.id.bund.de/idp",
+    "zertifikat": "E:\\bundid-zertifikat.txt",
+    "kennung": "https://webapp.example/bundid/metadaten",
+    "name": "Name der Kommune",
+    "dienst": "Nummer aus dem Verwaltungsportal der BundID"
+  },
+  "zahlung": {
+    "adresse": "https://bezahldienst.example/xbezahldienste/1.2",
+    "absender": "Kennung der Kommune",
+    "stelle": "Kennung der Kasse",
+    "kopf": {
+      "Authorization": "Zugangsschlüssel des Bezahldienstes"
+    },
+    "seiten": [
+      "https://bezahldienst.example"
+    ]
+  },
+  "video": {
+    "steuerung": "https://controller.opentalk.example",
+    "seite": "https://meet.opentalk.example",
+    "token": "https://accounts.opentalk.example/auth/realms/opentalk/protocol/openid-connect/token",
+    "client": "mein-staat",
+    "konto": "webapp",
+    "passwort": "Passwort des Dienstkontos"
+  }
 }

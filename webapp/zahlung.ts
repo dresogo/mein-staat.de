@@ -45,7 +45,7 @@ export class Zahlungen {
         } }))['paymentInformation']);
         const [nummer, seite] = [d['transactionId'], d['transactionRedirectUrl']];
         if (typeof nummer !== 'string' || !/^[\w.-]{1,44}$/.test(nummer) || typeof seite !== 'string' || !URL.canParse(seite) || !this.z.seiten.includes(new URL(seite).origin)) throw new Dienstfehler(0);
-        await this.db.tor`update zahlungen set nummer = ${nummer}, seite = ${seite}, geprueft = now() where id = ${neu[0]!.id}`;
+        await this.db.tor`update zahlungen set nummer = ${nummer}, seite = ${seite} where id = ${neu[0]!.id}`;
         return seite;
       } catch (f) { await this.db.tor`update zahlungen set stand = 'gescheitert' where id = ${neu[0]!.id}`; throw f; }
     }
@@ -53,7 +53,7 @@ export class Zahlungen {
   }
 
   /** Fragt zu einem Vorgang nach, wenn das nicht eben erst geschehen ist. */
-  async pruefe(vorgang: string, seitSekunden = 4): Promise<void> {
+  async pruefe(vorgang: string, seitSekunden = 2): Promise<void> {
     const zeilen = await this.db.tor<Zeile[]>`select * from zahlungen where vorgang = ${vorgang} and not verbucht and nummer is not null and stand in ('offen', 'bezahlt') and (geprueft is null or stand = 'bezahlt' or geprueft <= now() - ${seitSekunden} * interval '1 second')`;
     for (const x of zeilen) await this.eine(x);
   }

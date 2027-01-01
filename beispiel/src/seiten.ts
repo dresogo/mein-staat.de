@@ -337,7 +337,7 @@ function videogespraech(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
         : z.raum ? html`<p>${BETRIEB.dienste.video === 'test' ? 'Der Videodienst ist hier nachgestellt: Kamera und Mikrofon bleiben aus.' : 'Das Gespräch öffnet sich in einem neuen Fenster bei OpenTalk. Geben Sie den Link niemandem weiter.'}</p>`
         : html`<p>Der Videodienst antwortet gerade nicht. Diese Seite versucht es gleich noch einmal. Sonst rufen Sie bitte an oder verschieben Sie den Termin.</p>`}
       <div class="knoepfe">${z.raum && html`<a class="kern-btn kern-btn--primary" href="${z.raum}" target="_blank" rel="noopener noreferrer"><span class="kern-label">Videofenster öffnen</span></a>`}${knopf('Gespräch beenden', 'auflegen')}</div></section>
-      ${wechsel(s, buerger ? 'buero' : dort, a.id, 'So sieht die andere Seite das Gespräch.', eigener)}`;
+      ${!BETRIEB.echt && wechsel(s, buerger ? 'buero' : dort, a.id, 'So sieht die andere Seite das Gespräch.', eigener)}`;
     case 'beendet': return buerger
       ? wechsel(s, 'buero', a.id, 'Das Bürgerbüro schreibt auf, was Sie besprochen haben. Sie bekommen es als Nachricht.')
       : box('Ergebnis festhalten', html`${fehlerliste(f)}${feld(z, f, 'ergebnis', 'Was wurde besprochen?', { mehrzeilig: true, hilfe: `${a.wer} bekommt den Text als Nachricht.` })}<div class="knoepfe">${knopf('Ergebnis senden', 'festhalten')}</div>`);

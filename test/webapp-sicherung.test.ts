@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import { leseEinstellungen } from '../webapp/einstellungen.ts';
 import { Protokoll, pruefeKette } from '../webapp/protokoll.ts';
 import { PRIVAT, behalte, entschluessle, privaterSchluessel, schluessel, sichere, sichereTaeglich, sicherungen, verschluessle } from '../webapp/sicherung.ts';
+import { stelleAus } from '../webapp/zertifikat.ts';
 import { stelleWiederHer } from '../webapp/wiederherstellen.ts';
 import { aufbau, hindernis, type Aufbau } from './webapp-hilfe.ts';
 
@@ -46,6 +47,22 @@ test('Einstellungen: Tippfehler und falsche Pfade fallen beim Start auf', () => 
   schreibe('{"sicherungen": ["x/y"]}'); assert.throws(() => leseEinstellungen(d), /„sicherungen“/);
   schreibe('{"protokoll": "E:\\x"}'); assert.throws(() => leseEinstellungen(d), /Backslash/);
   schreibe(`\uFEFF${JSON.stringify({ protokoll: d })}`); assert.equal(leseEinstellungen(d).protokoll, d); // der Editor von Windows setzt ein BOM davor
+});
+
+test('Die Vorlage für echte Anbieter ist gültig, unverschlüsselte Adressen sind es nicht', () => {
+  const d = join(ordner, 'anbieter'); mkdirSync(d);
+  const vorlage = JSON.parse(readFileSync(join(import.meta.dirname, '../betrieb/einstellungen.beispiel.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+  const mit = (x: Record<string, unknown>) => { writeFileSync(join(d, 'einstellungen.json'), JSON.stringify(x)); return leseEinstellungen(d); };
+  const zertifikat = join(d, 'bundid.txt'); writeFileSync(zertifikat, stelleAus('Prüfstelle').zertifikat);
+  const bundid = { ...vorlage['bundid'], zertifikat }; const { zahlung, video } = vorlage as { zahlung: Record<string, unknown>; video: Record<string, unknown> };
+  const e = mit({ bundid, zahlung, video });
+  assert.deepEqual([e.bundid?.art, e.zahlung?.art, e.video?.art], ['echt', 'echt', 'echt']);
+  assert.equal(e.bundid!.schluessel.zertifikat, mit({ bundid }).bundid!.schluessel.zertifikat); // der eigene Schlüssel bleibt derselbe
+  for (const [name, x] of Object.entries({
+    'bundid.anmeldung': { bundid: { ...bundid, anmeldung: 'http://a.example' } }, 'bundid.zertifikat': { bundid: { ...bundid, zertifikat: join(d, 'einstellungen.json') } },
+    'zahlung.adresse': { zahlung: { ...zahlung, adresse: 'http://a.example' } }, 'zahlung.seiten': { zahlung: { ...zahlung, seiten: [] } }, 'zahlung.iban': { zahlung: { ...zahlung, iban: 'x' } },
+    'video.token': { video: { ...video, token: 'https://a:b@c.example' } }, 'video.passwort': { video: { ...video, passwort: '' } },
+  })) assert.throws(() => mit(x), new RegExp(`„${name}“`), name);
 });
 
 test('Sicherungen und Protokoll mit echter Datenbank', { skip: hindernis }, async (t) => {
