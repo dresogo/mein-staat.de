@@ -12,9 +12,11 @@
     "veroeffentlichen": "node bauen.ts --veroeffentlichen",
     "ansehen": "node bauen.ts && node ansehen.ts",
     "start": "node start.ts",
+    "webapp": "node webapp/start.ts",
     "test": "tsc && node --test test/*.test.ts",
     "angriffstest": "node bauen.ts && node test/angriffe.ts",
-    "klicktest": "node bauen.ts && node test/klick.cjs"
+    "klicktest": "node bauen.ts && node test/klick.cjs",
+    "webapp-klicktest": "node test/webapp-klick.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
@@ -23,6 +25,7 @@
   },
   "dependencies": {
     "@kern-ux/native": "2.10.1",
-    "nodemailer": "11.4.1"
+    "nodemailer": "11.4.1",
+    "postgres": "4.3.0"
   }
 }

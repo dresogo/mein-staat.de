@@ -1,7 +1,6 @@
 // Ansichten für Befragungen: mitmachen, Ergebnis lesen und als Stadt eine starten. Die Regeln stehen in befragung.ts.
 import { html, Html } from './html.ts';
 import { datum, type Fehler } from './zuschuss.ts';
-import { ICH } from './anfrage.ts';
 import { AB, EBENEN, MINDESTENS, anzahl, ergebnis, hatTeilgenommen, offen, type Befragung, type Ebene } from './befragung.ts';
 import { ausweisBox, bestaetigt } from './ausweis.ts';
 import { fehlerliste, feld, hinweis, knopf, kopf, kurz, link, paar, zeichen, type Zustand } from './seiten.ts';
@@ -23,15 +22,15 @@ function auswertung(b: Befragung, z: Zustand, heute: string): Html {
 const eckdaten = (b: Befragung) => html`<dl class="kern-description-list">${paar('Wer fragt', EBENEN[b.ebene])}${paar('Laufzeit', `${datum(b.von)} bis ${datum(b.bis)}`)}${paar('Wer mitmachen kann', `Alle ab ${AB} Jahren mit Wohnsitz ${GEBIET[b.ebene]}`)}${paar('Was mit dem Ergebnis passiert', b.folge)}</dl>`;
 
 /* ---------- Bürger ---------- */
-export const offene = (z: Zustand, heute: string): Befragung[] => z.befragungen.filter((b) => offen(b, heute) && !hatTeilgenommen(z.stimmen, b.id, ICH));
+export const offene = (z: Zustand, heute: string): Befragung[] => z.befragungen.filter((b) => offen(b, heute) && !hatTeilgenommen(z.stimmen, b.id, z.inhaber.ich));
 export function befragungen(z: Zustand, heute: string): Html {
   const [laufend, zu] = [z.befragungen.filter((b) => offen(b, heute)), z.befragungen.filter((b) => !offen(b, heute))];
   return html`<p><a class="kern-link" href="#a-befragung">Zurück</a></p>${kopf('Befragungen', 'Stadt, Land und Bund wollen wissen, was Sie denken. Entschieden wird danach in Räten und Parlamenten.')}
-    <section><h2 class="kern-heading-medium">Jetzt mitmachen</h2>${laufend.length ? liste(laufend, (b) => `${EBENEN[b.ebene]}, bis ${datum(b.bis)}`, (b) => z.fuer === 'ich' && hatTeilgenommen(z.stimmen, b.id, ICH) ? zeichen(['Mitgemacht', 'success']) : '') : html`<p class="kern-body">Gerade läuft keine Befragung.</p>`}</section>
+    <section><h2 class="kern-heading-medium">Jetzt mitmachen</h2>${laufend.length ? liste(laufend, (b) => `${EBENEN[b.ebene]}, bis ${datum(b.bis)}`, (b) => z.fuer === 'ich' && hatTeilgenommen(z.stimmen, b.id, z.inhaber.ich) ? zeichen(['Mitgemacht', 'success']) : '') : html`<p class="kern-body">Gerade läuft keine Befragung.</p>`}</section>
     ${zu.length > 0 && html`<section><h2 class="kern-heading-medium">Ergebnisse</h2>${liste(zu, (b) => `${EBENEN[b.ebene]}, beendet`, () => '')}</section>`}`;
 }
 export function befragung(z: Zustand, b: Befragung, f: Fehler[], heute: string): Html {
-  const dabei = z.fuer === 'ich' && hatTeilgenommen(z.stimmen, b.id, ICH);
+  const dabei = z.fuer === 'ich' && hatTeilgenommen(z.stimmen, b.id, z.inhaber.ich);
   const falsch = f.find((x) => x.feld === 'b-wahl-0');
   const abstimmen = () => (z.fuer !== 'ich' ? nurPrivat(b.id, 'Mitmachen') : !bestaetigt(z, b.id) ? ausweisBox(z, b.id)
     : html`<form id="stimme" class="aufgabe formular" novalidate>${fehlerliste(f)}<fieldset class="kern-fieldset${falsch && ' kern-fieldset--error'}"><legend class="kern-label kern-label--large">Ihre Antwort</legend><div class="kern-fieldset__body">${b.optionen.map((o, i) => html`<div class="kern-form-check"><input class="kern-form-check__radio" type="radio" name="b-wahl" id="b-wahl-${i}" value="${i}" ${z.felder['b-wahl'] === String(i) && new Html('checked')}><label class="kern-label" for="b-wahl-${i}">${o}</label></div>`)}</div></fieldset>

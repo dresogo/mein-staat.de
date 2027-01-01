@@ -33,6 +33,7 @@ export interface Antrag extends Angaben {
   vorschlag?: Vorschlag;
   zurueck?: string;
   bescheidAm?: string;
+  bescheidVon?: string;
   nachweis?: Nachweis;
   rueckzahlung?: number;
   verlauf: Ereignis[];
@@ -51,7 +52,7 @@ export const euro = (cent: number): string =>
 /** Liest "1.250,50", "1250,5" oder "1250" als Cent. Ungültiges ergibt null. */
 export function leseEuro(text: string): number | null {
   const t = text.replace(/[\s€]/g, '');
-  if (!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(t)) return null;
+  if (t.length > 20 || !/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(t)) return null;
   return Math.round(Number(t.replace(/\./g, '').replace(',', '.')) * 100);
 }
 
@@ -89,11 +90,16 @@ export function plusMonate(t: string, n: number): string {
   d.setDate(Math.min(tag, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
   return tagText(d);
 }
+export const istTag = (t: string): boolean => /^\d{4}-\d\d-\d\d$/.test(t) && tagText(alsDatum(t)) === t;
 export const datum = (t: string): string =>
   alsDatum(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export const hoechstens = (kosten: number): number =>
   Math.min(Math.floor((kosten * REGEL.anteil) / 100), REGEL.hoechstbetrag);
+export function grenzeText(kosten: string): string {
+  const k = leseEuro(kosten);
+  return k ? `Bei Kosten von ${euro(k)} sind höchstens ${euro(hoechstens(k))} möglich.` : `Möglich sind ${REGEL.anteil} % der Kosten, höchstens ${euro(REGEL.hoechstbetrag)}.`;
+}
 export const nachweisFrist = (a: Angaben): string => plusMonate(a.ende, REGEL.nachweisMonate);
 
 export interface Fehler { feld: string; text: string }
@@ -102,9 +108,9 @@ export function pruefeEingabe(a: Angaben, heute: string): Fehler[] {
   const f: Fehler[] = [];
   if (!a.zweck.trim()) f.push({ feld: 'zweck', text: 'Geben Sie an, wofür der Zuschuss ist.' });
   if (a.beschreibung.trim().length < 20) f.push({ feld: 'beschreibung', text: 'Beschreiben Sie das Vorhaben in mindestens einem Satz.' });
-  if (!a.beginn) f.push({ feld: 'beginn', text: 'Geben Sie an, wann das Vorhaben beginnt.' });
+  if (!istTag(a.beginn)) f.push({ feld: 'beginn', text: 'Geben Sie an, wann das Vorhaben beginnt.' });
   else if (a.beginn <= heute) f.push({ feld: 'beginn', text: 'Das Vorhaben darf noch nicht begonnen haben. Wählen Sie ein Datum in der Zukunft.' });
-  if (!a.ende) f.push({ feld: 'ende', text: 'Geben Sie an, wann das Vorhaben endet.' });
+  if (!istTag(a.ende)) f.push({ feld: 'ende', text: 'Geben Sie an, wann das Vorhaben endet.' });
   else if (a.beginn && a.ende < a.beginn) f.push({ feld: 'ende', text: 'Das Ende muss nach dem Beginn liegen.' });
   if (!(a.kosten > 0)) f.push({ feld: 'kosten', text: 'Geben Sie die Gesamtkosten als Betrag an, zum Beispiel 3.200,00.' });
   if (!(a.betrag > 0)) f.push({ feld: 'betrag', text: 'Geben Sie den gewünschten Zuschuss als Betrag an, zum Beispiel 1.600,00.' });
@@ -157,10 +163,10 @@ export const zuViel = (a: Antrag): number =>
   Math.max(0, (a.vorschlag?.betrag ?? 0) - hoechstens(a.nachweis?.ausgaben ?? a.kosten));
 
 /** Führt einen Schritt aus und gibt einen neuen Antrag zurück. */
-export function schritt(a: Antrag, rolle: Rolle, akt: Aktion, heute: string): Antrag {
+export function schritt(a: Antrag, rolle: Rolle, akt: Aktion, heute: string, wer = NAMEN[rolle]): Antrag {
   if (!darf(a, rolle, akt.art)) throw new Error(`Schritt "${akt.art}" ist jetzt nicht möglich.`);
   const n: Antrag = structuredClone(a);
-  const merke = (was: string) => { n.verlauf.push({ am: heute, wer: NAMEN[rolle], was }); };
+  const merke = (was: string) => { n.verlauf.push({ am: heute, wer, was }); };
   switch (akt.art) {
     case 'fragen':
       n.rueckfragen.push({ frage: akt.frage }); n.status = 'rueckfrage'; merke('Rückfrage gestellt'); break;
@@ -173,12 +179,13 @@ export function schritt(a: Antrag, rolle: Rolle, akt: Aktion, heute: string): An
     case 'vorschlagen':
       if (akt.vorschlag.art === 'bewilligen' && !(akt.vorschlag.betrag > 0 && akt.vorschlag.betrag <= Math.min(a.betrag, hoechstens(a.kosten))))
         throw new Error('Der Betrag liegt außerhalb der Richtlinie.');
-      n.vorschlag = { ...akt.vorschlag, betrag: akt.vorschlag.art === 'ablehnen' ? 0 : akt.vorschlag.betrag, von: NAMEN[rolle] };
+      n.vorschlag = { ...akt.vorschlag, betrag: akt.vorschlag.art === 'ablehnen' ? 0 : akt.vorschlag.betrag, von: wer };
       delete n.zurueck; n.status = 'freigabe'; merke('Zur Freigabe gegeben'); break;
     case 'zurueckgeben':
       n.zurueck = akt.hinweis; n.status = 'eingereicht'; merke('Zurück an die Sachbearbeitung gegeben'); break;
     case 'freigeben':
-      n.bescheidAm = heute;
+      if (a.vorschlag?.von === wer) throw new Error('Freigeben muss eine zweite Person.');
+      n.bescheidAm = heute; n.bescheidVon = wer;
       n.status = n.vorschlag?.art === 'bewilligen' ? 'bewilligt' : 'abgelehnt';
       merke(n.status === 'bewilligt' ? 'Bewilligung freigegeben, Bescheid zugestellt' : 'Ablehnung freigegeben, Bescheid zugestellt'); break;
     case 'auszahlen':
@@ -202,11 +209,11 @@ export function topf(alle: Antrag[]): Topf {
   return { ausgezahlt, bewilligt, beantragt, frei: REGEL.topf - ausgezahlt - bewilligt };
 }
 
-export function neuerAntrag(a: Angaben, alle: Antrag[], heute: string): Antrag {
+export function neuerAntrag(a: Angaben, alle: Antrag[], heute: string, verein = EIGENER_VEREIN, kontakt = NAMEN.verein): Antrag {
   const nr = Math.max(0, ...alle.map((x) => Number(x.id.split('-')[1]))) + 1;
   return {
-    ...a, id: `vf-${String(nr).padStart(3, '0')}`, verein: EIGENER_VEREIN, kontakt: NAMEN.verein,
-    status: 'eingereicht', rueckfragen: [], verlauf: [{ am: heute, wer: NAMEN.verein, was: 'Antrag eingereicht' }],
+    ...a, id: `vf-${String(nr).padStart(3, '0')}`, verein, kontakt,
+    status: 'eingereicht', rueckfragen: [], verlauf: [{ am: heute, wer: kontakt, was: 'Antrag eingereicht' }],
   };
 }
 

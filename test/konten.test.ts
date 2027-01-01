@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { menue, schalter, seite, type Zustand } from '../beispiel/src/seiten.ts';
-import { FACHAMT_ZU, ROLLEN, istFachamt, darfBereich, leseWechsel, rolleImAntrag, type Amtsrolle, type Fuer } from '../beispiel/src/konten.ts';
+import { PERSON } from '../beispiel/src/ausweis.ts';
+import { FACHAMT_ZU, INHABER, ROLLEN, istFachamt, darfBereich, leseWechsel, rolleImAntrag, type Amtsrolle, type Fuer } from '../beispiel/src/konten.ts';
 import { beispielAnfragen } from '../beispiel/src/anfrage.ts';
 import { EIGENER_VEREIN, beispiele } from '../beispiel/src/zuschuss.ts';
 import { beispielMaengel, handle, oeffentlich } from '../beispiel/src/mangel.ts';
@@ -11,7 +12,7 @@ import { LAGEN, beispielSuchen } from '../beispiel/src/wegweiser.ts';
 import { standardZeiten } from '../beispiel/src/termine.ts';
 
 const H = '2027-01-08';
-const zustand = (o: { fuer?: Fuer; rolle?: Amtsrolle; ausgeblendet?: string[] } = {}): Zustand => ({ antraege: beispiele(H), anfragen: beispielAnfragen(H), maengel: beispielMaengel(H), auftraege: beispielAuftraege(H), funde: beispielFunde(H), befragungen: beispielBefragungen(H), stimmen: beispielStimmen(), nachweis: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], ...o });
+const zustand = (o: { fuer?: Fuer; rolle?: Amtsrolle; ausgeblendet?: string[] } = {}): Zustand => ({ antraege: beispiele(H), anfragen: beispielAnfragen(H), maengel: beispielMaengel(H), auftraege: beispielAuftraege(H), funde: beispielFunde(H), befragungen: beispielBefragungen(H), stimmen: beispielStimmen(), nachweis: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], inhaber: INHABER, person: PERSON, ...o });
 const buerger = (fuer: Fuer, wo: string) => seite(zustand({ fuer }), 'buerger', wo, [], H).text;
 const amt = (rolle: Amtsrolle, wo: string) => seite(zustand({ rolle }), 'kommune', wo, [], H).text;
 const alle = Object.keys(ROLLEN) as Amtsrolle[];

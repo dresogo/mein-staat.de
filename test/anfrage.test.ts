@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { INHABER } from '../beispiel/src/konten.ts';
+import { PERSON } from '../beispiel/src/ausweis.ts';
 import { seite } from '../beispiel/src/seiten.ts';
 import { anfrageSchritt, antwortBis, beispielAnfragen, freieTermine, gelesen, neueAnfrage, ungelesen, type Anfrage, type Schritt, BAUSTEINE, THEMEN } from '../beispiel/src/anfrage.ts';
 import { beispielSuchen } from '../beispiel/src/wegweiser.ts';
@@ -39,7 +41,7 @@ test('Termine liegen an Werktagen und werden nicht doppelt angeboten', () => {
 test('Textbausteine gehören zu einem Thema', () => { for (const t of Object.keys(BAUSTEINE)) assert.ok(THEMEN.includes(t)); });
 
 const spiele = (a: Anfrage, ...s: ['buerger' | 'kommune', Schritt][]) => s.reduce((x, [wer, tun]) => anfrageSchritt(x, wer, tun, H), a);
-const ansicht = (anfragen: Anfrage[], s: 'buerger' | 'kommune', wo: string) => seite({ anfragen, antraege: [], maengel: [], auftraege: [], funde: [], befragungen: [], stimmen: { teilnahme: {}, urne: {} }, nachweis: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [] }, s, wo, [], H).text;
+const ansicht = (anfragen: Anfrage[], s: 'buerger' | 'kommune', wo: string) => seite({ anfragen, antraege: [], maengel: [], auftraege: [], funde: [], befragungen: [], stimmen: { teilnahme: {}, urne: {} }, nachweis: [], felder: {}, anlagen: [], geaendert: [], suchen: beispielSuchen(), zeiten: standardZeiten(), fuer: 'ich', rolle: 'buero', ausgeblendet: [], inhaber: INHABER, person: PERSON }, s, wo, [], H).text;
 
 test('Interne Notizen und fremde Fragen erreichen Bürger in keiner Ansicht', () => {
   const alle = beispielAnfragen(H);

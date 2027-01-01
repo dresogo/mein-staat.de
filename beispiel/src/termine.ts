@@ -8,7 +8,8 @@ export const UHRZEITEN = ['08:30', '09:20', '11:00', '14:00', '15:40', '17:20'];
 export const standardZeiten = (): Zeiten => ({ tage: [1, 2, 3, 4, 5], uhr: ['09:20', '11:00', '15:40'] });
 
 /** Freie Termine ab übermorgen, nach Tagen. An Feiertagen gibt es keine, vergebene und anderen angebotene Zeiten fallen weg. */
-export function freieTage(alle: Anfrage[], heute: string, z: Zeiten, anzahl: number): { tag: string; frei: string[] }[] {
+export type Belegt = Pick<Anfrage, 'angebot' | 'termin'>[];
+export function freieTage(alle: Belegt, heute: string, z: Zeiten, anzahl: number): { tag: string; frei: string[] }[] {
   const belegt = new Set(alle.flatMap((a) => [...a.angebot, a.termin ?? '']));
   const tage: { tag: string; frei: string[] }[] = [];
   for (let n = 2; tage.length < anzahl && n < 60; n++) {
@@ -21,7 +22,7 @@ export function freieTage(alle: Anfrage[], heute: string, z: Zeiten, anzahl: num
 }
 
 /** Ein direkt gebuchter Termin ist ein Vorgang wie eine Frage, nur steht der Termin schon fest. */
-export function neuerTermin(thema: string, was: string, termin: string, alle: Anfrage[], heute: string, z: Zeiten, wer?: string): Anfrage {
-  if (!freieTage(alle, heute, z, 5).some((t) => t.frei.includes(termin))) throw new Error('Dieser Termin ist nicht mehr frei.');
+export function neuerTermin(thema: string, was: string, termin: string, alle: Anfrage[], heute: string, z: Zeiten, wer?: string, belegt: Belegt = alle): Anfrage {
+  if (!freieTage(belegt, heute, z, 5).some((t) => t.frei.includes(termin))) throw new Error('Dieser Termin ist nicht mehr frei.');
   return { ...neueAnfrage(thema, `Termin gebucht: ${was}`, [], alle, heute, wer), status: 'beantwortet', termin };
 }

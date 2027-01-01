@@ -38,7 +38,7 @@ export function meldungen(z: Zustand): Html {
 export function meldungFuerAlle(z: Zustand, m: Mangel): Html {
   const o = oeffentlich(m);
   if (!o) return nichtGefunden();
-  const dabei = m.auch.includes(INHABER[z.fuer]);
+  const dabei = m.auch.includes(z.inhaber[z.fuer]);
   const { votes, photo, detailed_status } = o.extended_attributes;
   return html`<p><a class="kern-link" href="#meldungen">Zurück zu den gemeldeten Mängeln</a></p>${kopf(o.service_name, o.address, zeichen(OEFFENTLICH[detailed_status]))}
     <div class="schmal"><p class="kern-body">${o.description}</p>

@@ -1,15 +1,15 @@
 // Alle Ansichten. Sie lesen nur den Zustand und geben HTML zurück.
 import { html, Html } from './html.ts';
 import {
-  ANLAGEN, NAMEN, REGEL, EIGENER_VEREIN, alsDatum, datum, euro, hoechstens, leseEuro, nachweisFrist, pruefpunkte, topf, zuViel, darf,
+  ANLAGEN, NAMEN, REGEL, EIGENER_VEREIN, alsDatum, datum, euro, grenzeText, hoechstens, nachweisFrist, pruefpunkte, topf, zuViel, darf,
   type Antrag, type Fehler, type Rolle, type Status,
 } from './zuschuss.ts';
 import { ANTWORT_WERKTAGE, BAUSTEINE, BUERO, BUERO_PERSON, DATEIEN, ICH, THEMEN, antwortBis, imGespraech, terminText, ungelesen, type Anfrage, type Seite } from './anfrage.ts';
 import { artName, faellig, amtDran, type Mangel } from './mangel.ts';
 import { mangelNeu, meldung, meldungen, meldungFuerAlle, standMarke } from './meldungen.ts';
-import { AMT_ZU, INHABER, ROLLEN, darfBereich, rolleImAntrag, istFachamt, siehtAnfrage, siehtAntrag, siehtAuftrag, siehtMeldung, type Amtsrolle, type Fuer, type Konto } from './konten.ts';
+import { AMT_ZU, BETRIEB, INHABER, ROLLEN, darfBereich, rolleImAntrag, istFachamt, siehtAnfrage, siehtAntrag, siehtAuftrag, siehtMeldung, type Amtsrolle, type Fuer, type Konto } from './konten.ts';
 import { alleEintraege, ohneTreffer, type Eintrag, type Suche } from './wegweiser.ts';
-import type { Zeiten } from './termine.ts';
+import type { Belegt, Zeiten } from './termine.ts';
 import type { Auftrag, Fund } from './leistung.ts';
 import type { Befragung, Stimmen } from './befragung.ts';
 import { amtsAufgaben, antragNeu, auftrag, auftragFertig, auftragZeile, auftragsListe, fundbuero, fundsachen, zuErledigen } from './leistungen.ts';
@@ -34,8 +34,12 @@ export interface Zustand {
   fuer: Fuer; // für wen Kim Beispiel gerade handelt
   rolle: Amtsrolle; // wer in Musterstadt gerade angemeldet ist
   ausgeblendet: string[]; // Vorschläge, die niemand mehr sehen will
+  inhaber: Record<Fuer, string>; // Name der angemeldeten Person und ihres Vereins, leer ohne Verein
+  person: { geboren: string; anschrift: string }; // was der nachgestellte Ausweis hergibt
+  belegt?: string[]; // vergebene Zeiten, wenn der Server fremde Vorgänge nicht mitschickt
 }
-export const kontoVon = (z: Zustand, s: Seite): Konto => (s === 'buerger' ? { seite: s, fuer: z.fuer } : { seite: s, rolle: z.rolle });
+export const kontoVon = (z: Zustand, s: Seite): Konto => (s === 'buerger' ? { seite: s, fuer: z.fuer, wer: z.inhaber[z.fuer] } : { seite: s, rolle: z.rolle });
+export const belegt = (z: Zustand): Belegt => (z.belegt ? [{ angebot: z.belegt }] : z.anfragen);
 export const DATEI: Record<Seite, string> = { buerger: 'beispiel-buerger.html', kommune: 'beispiel-kommune.html' };
 
 const AUFGABE: Partial<Record<Status, [Exclude<Rolle, 'verein'>, string, string]>> = {
@@ -106,7 +110,7 @@ export const nichtGefunden = (): Html => html`${kopf('Nicht gefunden', 'Diese Se
 
 /* ---------- Bürger ---------- */
 const meineVorgaenge = (z: Zustand, fuer: Fuer = z.fuer) => {
-  const k: Konto = { seite: 'buerger', fuer };
+  const k: Konto = { seite: 'buerger', fuer, wer: z.inhaber[fuer] };
   return neueste([...z.anfragen.filter((a) => siehtAnfrage(a, k)), ...z.antraege.filter((a) => siehtAntrag(a, k)), ...z.maengel.filter((m) => siehtMeldung(m, k)), ...z.auftraege.filter((a) => siehtAuftrag(a, k))]);
 };
 const fertig = (v: Vorgang) => ('leistung' in v ? auftragFertig(v) : ['erledigt', 'abgeschlossen', 'abgelehnt', 'behoben', 'nichtMoeglich', 'doppelt'].includes('ort' in v ? v.stand : v.status));
@@ -138,7 +142,7 @@ function buergerStart(z: Zustand, heute: string): Html {
   const dort: Fuer = verein ? 'ich' : 'verein';
   const umfrage = verein ? undefined : offene(z, heute)[0];
   const dortZuTun = zuTun(meineVorgaenge(z, dort)).length;
-  return html`${kopf(verein ? EIGENER_VEREIN : `Guten Tag, ${ICH}`, verein ? 'Sie handeln für den Verein. Ihre privaten Vorgänge stehen hier nicht.' : 'Alles, was Sie in Musterstadt klären und erledigen können.')}
+  return html`${kopf(verein ? z.inhaber.verein : `Guten Tag, ${z.inhaber.ich}`, verein ? 'Sie handeln für den Verein. Ihre privaten Vorgänge stehen hier nicht.' : 'Alles, was Sie in Musterstadt klären und erledigen können.')}
     <div class="haupt">${suchfeld(z)}<p>${SCHNELL[z.fuer].map(([ziel, name]) => html`<a class="kern-link" href="#${ziel}">${name}</a> `)}<a class="kern-link" href="#anliegen">Alle Anliegen</a></p></div>
     <div class="spalten"><div>
       <section><h2 class="kern-heading-medium">${verein ? 'Für den Verein zu tun' : 'Für Sie zu tun'}</h2>${tun.length
@@ -150,8 +154,8 @@ function buergerStart(z: Zustand, heute: string): Html {
       ${termine.length > 0 && html`<section><h2 class="kern-heading-medium">Ihre Termine</h2><ul class="zutun">${termine.map((a) => html`<li><b>${terminText(a.termin!)}</b><small>${a.video ? 'Videogespräch' : BUERO}, <a class="kern-link" href="#${a.id}">${a.thema}</a></small></li>`)}</ul></section>`}
       ${tippSeite && html`<section><h2 class="kern-heading-medium">Passt dazu</h2><ul class="zutun"><li><a class="kern-link" href="#a-${tippSeite.id}">${tippSeite.was}</a><small>${tipp.grund}</small><button type="button" class="alslink" data-tun="ausblenden" data-wert="${tippSeite.id}" aria-label="Vorschlag ${tippSeite.was} ausblenden">Ausblenden</button></li></ul></section>`}
       ${umfrage && html`<section><h2 class="kern-heading-medium">Mitmachen</h2><ul class="zutun"><li><a class="kern-link" href="#${umfrage.id}">${umfrage.frage}</a><small>Befragung bis ${datum(umfrage.bis)}, <a class="kern-link" href="#befragungen">alle Befragungen</a></small></li></ul></section>`}
-      ${verein && html`<section><h2 class="kern-heading-medium">Wer mitarbeitet</h2><ul class="zutun"><li><b>${ICH}</b><small>darf absenden</small></li><li><b>Sam Muster</b><small>darf ausfüllen</small></li></ul></section>`}
-      <section><h2 class="kern-heading-medium">${verein ? 'Privat' : 'Ihr Verein'}</h2><ul class="zutun"><li><a class="kern-link" href="#als-${dort}/start">${verein ? 'Für mich selbst handeln' : EIGENER_VEREIN}</a><small>${dortZuTun === 0 ? 'Gerade nichts zu tun' : dortZuTun === 1 ? 'Eine Aufgabe wartet' : `${dortZuTun} Aufgaben warten`}</small></li></ul></section>
+      ${verein && !BETRIEB.echt && html`<section><h2 class="kern-heading-medium">Wer mitarbeitet</h2><ul class="zutun"><li><b>${ICH}</b><small>darf absenden</small></li><li><b>Sam Muster</b><small>darf ausfüllen</small></li></ul></section>`}
+      ${z.inhaber.verein && html`<section><h2 class="kern-heading-medium">${verein ? 'Privat' : 'Ihr Verein'}</h2><ul class="zutun"><li><a class="kern-link" href="#als-${dort}/start">${verein ? 'Für mich selbst handeln' : z.inhaber.verein}</a><small>${dortZuTun === 0 ? 'Gerade nichts zu tun' : dortZuTun === 1 ? 'Eine Aufgabe wartet' : `${dortZuTun} Aufgaben warten`}</small></li></ul></section>`}
     </aside></div>
     <section><h2 class="kern-heading-medium">${verein ? 'Anliegen für Vereine' : 'Häufige Anliegen'}</h2>${verein ? fuerGruppe(z, 'verein') : haeufig(z)}</section>
     <section><h2 class="kern-heading-medium">Alle Themen</h2>${themen()}</section>`;
@@ -177,10 +181,6 @@ function frageNeu(z: Zustand, f: Fehler[]): Html {
       <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Frage absenden</span></button></form>`;
 }
 
-export function grenzeText(z: Zustand): string {
-  const k = leseEuro(z.felder['kosten'] ?? '');
-  return k ? `Bei Kosten von ${euro(k)} sind höchstens ${euro(hoechstens(k))} möglich.` : `Möglich sind ${REGEL.anteil} % der Kosten, höchstens ${euro(REGEL.hoechstbetrag)}.`;
-}
 export const angehaengt = (z: Zustand, wo: string): string[] =>
   z.anlagen.filter((x) => x.startsWith(`${wo}:`)).map((x) => x.slice(wo.length + 1));
 export function unterlagen(z: Zustand, wo: string, liste: string[]): Html {
@@ -190,7 +190,7 @@ export function unterlagen(z: Zustand, wo: string, liste: string[]): Html {
 }
 function vereinNeu(z: Zustand, f: Fehler[]): Html {
   return html`<p><a class="kern-link" href="#anliegen">Zurück zu allen Anliegen</a></p>
-    ${kopf('Zuschuss beantragen', `Für den ${EIGENER_VEREIN} Ihre Eingaben bleiben erhalten, bis Sie den Antrag absenden.`, knopf('Mit Beispiel ausfüllen', 'beispiel', 'secondary'))}
+    ${kopf('Zuschuss beantragen', `Für: ${z.inhaber.verein}. ${BETRIEB.echt ? 'Beim Neuladen oder Abmelden gehen angefangene Eingaben verloren.' : 'Ihre Eingaben bleiben erhalten, bis Sie den Antrag absenden.'}`, knopf('Mit Beispiel ausfüllen', 'beispiel', 'secondary'))}
     ${fehlerliste(f)}
     <form id="antrag" novalidate class="formular">
       <fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Vorhaben</legend><div class="kern-fieldset__body">
@@ -199,7 +199,7 @@ function vereinNeu(z: Zustand, f: Fehler[]): Html {
         <div class="nebeneinander">${feld(z, f, 'beginn', 'Beginn', { typ: 'date' })}${feld(z, f, 'ende', 'Ende', { typ: 'date' })}</div></div></fieldset>
       <fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Geld</legend><div class="kern-fieldset__body">
         <div class="nebeneinander">${feld(z, f, 'kosten', 'Gesamtkosten in Euro', { modus: 'decimal' })}${feld(z, f, 'betrag', 'Gewünschter Zuschuss in Euro', { modus: 'decimal' })}</div>
-        <p class="kern-body" id="grenze" aria-live="polite">${grenzeText(z)}</p></div></fieldset>
+        <p class="kern-body" id="grenze" aria-live="polite">${grenzeText(z.felder['kosten'] ?? '')}</p></div></fieldset>
       <fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Unterlagen</legend><div class="kern-fieldset__body">
         <p class="kern-body">Hier hängen Sie nur Beispieldateien an. Fehlt etwas, fragt das Amt nach.</p>${unterlagen(z, 'neu', ANLAGEN)}</div></fieldset>
       <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Antrag absenden</span></button>
@@ -216,7 +216,7 @@ function bescheid(a: Antrag): Html {
     ${ja ? html`<p>Sie erhalten einen Zuschuss von <b>${euro(a.vorschlag!.betrag)}</b> für das genannte Vorhaben.</p>` : html`<p>Ihrem Antrag auf einen Zuschuss von ${euro(a.betrag)} können wir nicht entsprechen.</p>`}
     <p>Begründung: ${a.vorschlag?.begruendung}</p>
     ${ja && html`<p>Bitte weisen Sie die Verwendung bis zum <b>${datum(nachweisFrist(a))}</b> nach. Fallen die Kosten niedriger aus, sinkt der Zuschuss entsprechend.</p>`}
-    <p class="neben">Vorbereitet von ${a.vorschlag?.von}${a.bescheidAm && `, freigegeben von ${NAMEN.freigabe}`}. Im echten Betrieb steht hier die Rechtsbehelfsbelehrung.</p></article>`;
+    <p class="neben">Vorbereitet von ${a.vorschlag?.von}${a.bescheidAm && `, freigegeben von ${a.bescheidVon ?? NAMEN.freigabe}`}. Im echten Betrieb steht hier die Rechtsbehelfsbelehrung.</p></article>`;
 }
 
 function aufgabe(z: Zustand, a: Antrag, r: Rolle, f: Fehler[]): Html {
@@ -262,7 +262,7 @@ const NAECHSTE: Partial<Record<Status, [Rolle, string]>> = {
 export function wechsel(von: Seite, als: Fuer | Amtsrolle, id: string, text: string, zeigen = true): Html {
   const s: Seite = als in ROLLEN ? 'kommune' : 'buerger';
   const name = s === 'buerger' ? ICH : von === 'buerger' ? 'Musterstadt' : ROLLEN[als as Amtsrolle].name;
-  return html`<div class="weiter"><p><b>So geht es weiter:</b> ${text}</p>${zeigen && html`<a class="kern-btn kern-btn--secondary" href="${s === von ? '' : DATEI[s]}#als-${als}/${id}"><span class="kern-label">Als ${name} ansehen</span></a>`}</div>`;
+  return html`<div class="weiter"><p><b>So geht es weiter:</b> ${text}</p>${zeigen && !BETRIEB.echt && html`<a class="kern-btn kern-btn--secondary" href="${s === von ? '' : DATEI[s]}#als-${als}/${id}"><span class="kern-label">Als ${name} ansehen</span></a>`}</div>`;
 }
 
 function vorgang(z: Zustand, a: Antrag, k: Konto, f: Fehler[]): Html {
@@ -290,7 +290,7 @@ function auszahlung(a: Antrag): Html {
   const n = NAECHSTE[a.status];
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>${kopf(zahlTitel(a), a.verein, marke(a.status))}
     <div class="schmal">${n && n[0] !== 'kasse' && wechsel('kommune', n[0] === 'verein' ? 'verein' : AMT_ZU[n[0]], a.id, n[1], n[0] !== 'verein' || a.verein === EIGENER_VEREIN)}
-      <dl class="kern-description-list">${paar('Empfänger', a.verein)}${paar('Betrag', euro(a.vorschlag?.betrag ?? 0))}${paar('Freigegeben', a.bescheidAm ? `${NAMEN.freigabe}, ${datum(a.bescheidAm)}` : 'noch nicht')}${a.rueckzahlung ? paar('Zurückzufordern', euro(a.rueckzahlung)) : ''}</dl>
+      <dl class="kern-description-list">${paar('Empfänger', a.verein)}${paar('Betrag', euro(a.vorschlag?.betrag ?? 0))}${paar('Freigegeben', a.bescheidAm ? `${a.bescheidVon ?? NAMEN.freigabe}, ${datum(a.bescheidAm)}` : 'noch nicht')}${a.rueckzahlung ? paar('Zurückzufordern', euro(a.rueckzahlung)) : ''}</dl>
       ${darf(a, 'kasse', 'auszahlen') && html`<section class="aufgabe"><h2 class="kern-heading-medium">Zuschuss auszahlen</h2><p class="kern-body">Der Bescheid ist zugestellt. Im echten Betrieb geht die Zahlung an das Kassenprogramm der Stadt.</p><div class="knoepfe">${knopf('Als ausgezahlt vermerken', 'auszahlen')}</div></section>`}
       <p class="neben">Antrag, Rückfragen und Unterlagen bleiben in der Vereinsförderung.</p></div>`;
 }
@@ -472,14 +472,15 @@ export function seite(z: Zustand, s: Seite, wo: string, f: Fehler[], heute: stri
     case 'befragungen': return befragungen(z, heute);
     case 'ausweis': return anmelden(z);
     case 'hilfe': return hilfe();
-    case 'vorgaenge': { const alle = meineVorgaenge(z); return html`${kopf('Meine Vorgänge', k.fuer === 'verein' ? `Alles, was für den ${EIGENER_VEREIN} läuft.` : 'Ihre privaten Anträge, Fragen, Termine und Meldungen. Die Vorgänge Ihres Vereins sehen Sie, wenn Sie für ihn handeln.')}${alle.length ? tabelle(alle.map(alsZeile('buerger'))) : html`<p class="kern-body">Noch keine Vorgänge.</p>`}`; }
+    case 'vorgaenge': { const alle = meineVorgaenge(z); return html`${kopf('Meine Vorgänge', k.fuer === 'verein' ? `Alles, was für den Verein ${z.inhaber.verein} läuft.` : 'Ihre privaten Anträge, Fragen, Termine und Meldungen. Die Vorgänge Ihres Vereins sehen Sie, wenn Sie für ihn handeln.')}${alle.length ? tabelle(alle.map(alsZeile('buerger'))) : html`<p class="kern-body">Noch keine Vorgänge.</p>`}`; }
     default: return nichtGefunden();
   }
 }
 /** Menü und Schalter in der Kopfzeile. Punkte ohne Zugriff fehlen ganz. */
 export const menue = (z: Zustand, s: Seite): [string, string][] => (s === 'kommune' ? ROLLEN[z.rolle].menue : [['start', 'Start'], ['anliegen', 'Anliegen'], ['vorgaenge', 'Meine Vorgänge'], ['hilfe', 'Hilfe']]);
 export function schalter(z: Zustand, s: Seite, wo: string): Html {
-  const wahl: [string, string][] = s === 'buerger' ? [['ich', 'mich selbst'], ['verein', EIGENER_VEREIN]] : Object.entries(ROLLEN).map(([r, x]) => [r, `${x.name}, ${x.stelle}`]);
+  if (BETRIEB.echt && (s === 'kommune' || !z.inhaber.verein)) return html``;
+  const wahl: [string, string][] = s === 'buerger' ? [['ich', 'mich selbst'], ['verein', z.inhaber.verein]] : Object.entries(ROLLEN).map(([r, x]) => [r, `${x.name}, ${x.stelle}`]);
   const an = s === 'buerger' ? z.fuer : z.rolle;
   // Auskunftsseiten sind für alle gleich, dort bleibt man beim Wechseln.
   const ziel = s === 'buerger' && /^(anliegen|hilfe|vorgaenge|meldungen|fundsachen|befragungen|(a|lage|gruppe)-)/.test(wo) ? wo : 'start';
