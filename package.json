@@ -10,6 +10,7 @@
   "scripts": {
     "bauen": "node bauen.ts",
     "veroeffentlichen": "node bauen.ts --veroeffentlichen",
+    "ftp": "node ftp.ts",
     "ansehen": "node bauen.ts && node ansehen.ts",
     "start": "node start.ts",
     "webapp": "node webapp/start.ts",

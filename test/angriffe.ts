@@ -1,6 +1,6 @@
 // Greift die eigene Webseite an und meldet, was durchkommt. Die Nummern gehören zur Prüfliste der Angriffswege.
 //   npm run angriffstest                                         startet die Seite auf diesem Rechner und prüft sie
-//   npm run angriffstest -- https://mein-staat-de.dresogo.de     prüft die laufende Seite, ohne E-Mails auszulösen oder Last zu erzeugen
+//   npm run angriffstest -- https://mein-staat.de.dresogo.de     prüft die laufende Seite, ohne E-Mails auszulösen oder Last zu erzeugen
 // Andere Adressen lehnt das Programm ab. Fremde Seiten ohne Erlaubnis zu prüfen kann strafbar sein.
 import { execFile } from 'node:child_process';
 import { resolveCaa, resolveNs, resolveTxt } from 'node:dns/promises';
