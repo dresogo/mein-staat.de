@@ -4,6 +4,8 @@
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+# Nur die Module von Windows selbst. Aus PowerShell 7 heraus gestartet, kämen sonst unpassende dazu.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 
 # Feste Versionen mit Prüfsumme des Herstellers. Nach einem Sicherheitsupdate Version UND Prüfsumme ändern.
 # Node.js: https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
