@@ -2,9 +2,10 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { istRolle, type Amtsrolle } from '../beispiel/src/konten.ts';
+import type { Ausgewiesen } from './bundid.ts';
 
 /** Wer angemeldet ist. Bürger haben `ich`, Beschäftigte eine `rolle`, nie beides. */
-export interface Wer { konto: number; name: string; ich?: string; verein?: { id: string; name: string }; rolle?: Amtsrolle; geboren: string; anschrift: string; nachweis: string[]; sitzung: Buffer; geraet: number | null; eigenes: boolean }
+export interface Wer { konto: number; name: string; ich?: string; verein?: { id: string; name: string }; rolle?: Amtsrolle; geboren: string; anschrift: string; nachweis: string[]; sitzung: Buffer; geraet: number | null; eigenes: boolean; passwort: boolean }
 
 const MIN = 60_000;
 export const GRENZEN = {
@@ -48,6 +49,13 @@ export function geraetName(kopf = ''): string {
   const system = /iPhone/.test(kopf) ? 'einem iPhone' : /iPad/.test(kopf) ? 'einem iPad' : /Android/.test(kopf) ? 'einem Android-Gerät' : /Windows/.test(kopf) ? 'einem Windows-Rechner' : /Mac OS/.test(kopf) ? 'einem Mac' : /Linux|CrOS/.test(kopf) ? 'einem Linux-Rechner' : 'einem unbekannten Gerät';
   return `${browser} auf ${system}`;
 }
+/* ---------- Angaben aus der BundID ---------- */
+const norm = (t: string): string => t.normalize('NFC').toUpperCase().replace(/[\s-]+/g, ' ').trim(); // im Ausweis steht MÜLLER oder GROSS statt Groß
+/** Im Ausweis stehen alle Vornamen, im Konto oft nur der erste. */
+const gleicherName = (name: string, p: Ausgewiesen): boolean => [p.vorname, p.vorname.trim().split(/\s+/)[0]!].some((v) => norm(`${v} ${p.name}`) === norm(name));
+export const geburtstag = (iso: string): string => new Date(`${iso}T12:00:00Z`).toLocaleDateString('de-DE', { dateStyle: 'long', timeZone: 'UTC' });
+const lesbar = (t: string): string => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (x) => x.toUpperCase()) : t);
+
 /** Der Browser, der sich gerade anmeldet. `schluessel` ist der Wert aus seinem Cookie, falls er schon einen hat. */
 export interface Geraet { schluessel: string; name: string }
 
@@ -94,14 +102,14 @@ export class Anmeldung {
 
   async anmelden(kennung: string, passwort: string, anschluss: string, geraet: Geraet): Promise<Ausgang> {
     const name = kennung.trim().toLowerCase().slice(0, 60);
-    const [k] = await this.sql<{ id: number; passwort: string; rolle: string | null; totp: Buffer | null }[]>`select id, passwort, rolle, totp from konten where kennung = ${name.replace(/\0/g, '')}`;
+    const [k] = await this.sql<{ id: number; passwort: string | null; rolle: string | null; totp: Buffer | null }[]>`select id, passwort, rolle, totp from konten where kennung = ${name.replace(/\0/g, '')}`;
     const vom = pruefsumme(`a:${anschluss}`);
     const fuer = pruefsumme(`k:${name}`);
     // Nacheinander: Ein gesperrter Anschluss soll fremde Konten nicht weiter zuzählen können.
     if (!await this.zaehle(vom, GRENZEN.jeAnschluss, 'ein Anschluss', null) || !await this.zaehle(fuer, GRENZEN.jeKonto, k ? `Konto ${k.id}` : 'eine unbekannte Kennung', k?.id ?? null)) return { grund: 'gesperrt' };
     const ok = await this.rechnePlatz(() => stimmt(passwort.slice(0, 200), k?.passwort ?? ATTRAPPE));
     if (ok === undefined) return { grund: 'voll' };
-    if (!ok || !k) {
+    if (!ok || !k?.passwort) {
       if (k) { await this.sql`update konten set fehler = fehler + 1 where id = ${k.id}`; await this.merke(k.id, 'Passwort falsch'); }
       return { grund: 'falsch' };
     }
@@ -172,10 +180,12 @@ export class Anmeldung {
   /* ---------- Passwort ändern ---------- */
   /** Danach sind alle anderen abgemeldet und ihre Geräte unbekannt. Liefert einen neuen Schlüssel oder den Grund, warum nicht. */
   async aenderePasswort(w: Wer, alt: string, neu: string): Promise<{ schluessel: string } | { grund: string }> {
-    const [k] = await this.sql<{ kennung: string; passwort: string }[]>`select kennung, passwort from konten where id = ${w.konto}`;
+    const [k] = await this.sql<{ kennung: string; passwort: string | null }[]>`select kennung, passwort from konten where id = ${w.konto}`;
+    if (!k!.passwort) return { grund: 'Dieses Konto hat kein Passwort. Sie melden sich mit der BundID an.' };
+    const passwort = k!.passwort;
     const zaehler = pruefsumme(`p:${w.konto}`); // ein eigener Zähler, sonst könnte eine gekaperte Sitzung die Anmeldung sperren
     if (!await this.zaehle(zaehler, GRENZEN.jeKonto, `das Ändern des Passworts von Konto ${w.konto}`, w.konto)) return { grund: 'Zu viele Versuche. Bitte warten Sie 15 Minuten.' };
-    const ok = await this.rechnePlatz(() => stimmt(alt.slice(0, GRENZEN.passwort.hoechstens), k!.passwort));
+    const ok = await this.rechnePlatz(() => stimmt(alt.slice(0, GRENZEN.passwort.hoechstens), passwort));
     if (ok === undefined) return { grund: 'Gerade ist viel los. Bitte versuchen Sie es gleich noch einmal.' };
     if (!ok) { await this.merke(w.konto, 'Passwort falsch'); return { grund: 'Das bisherige Passwort stimmt nicht.' }; }
     const grund = pruefePasswort(neu, alt, k!.kennung, w.name);
@@ -189,13 +199,41 @@ export class Anmeldung {
     return this.neueSitzung(w.konto, 2, w.geraet);
   }
 
+  /* ---------- BundID ---------- */
+  /** Anmelden mit einer Person, die sich bei der BundID ausgewiesen hat. Wer neu ist, bekommt ein Konto. */
+  async perBundid(p: Ausgewiesen, geraet: Geraet): Promise<Ausgang | { grund: 'verbinden' }> {
+    const [k] = await this.sql<{ konto: number }[]>`select konto from bundid_konten where hash = ${p.hash}`;
+    if (k) return this.oeffne(k.konto, geraet);
+    // Gleicher Name und Geburtstag kommen vor. Deshalb wird kein vorhandenes Konto übernommen, sondern erst verbunden.
+    const geboren = geburtstag(p.geboren);
+    const aehnlich = await this.sql<{ name: string }[]>`select name from inhaber where geboren = ${geboren}`;
+    if (aehnlich.some((x) => gleicherName(x.name, p))) return { grund: 'verbinden' };
+    const [n] = await this.sql<{ id: number }[]>`select bundid_anlegen(${p.hash}, ${lesbar(`${p.vorname} ${p.name}`).slice(0, 120)}, ${geboren}, ${`${p.strasse}, ${p.plz} ${p.ort}`}) as id`;
+    return this.oeffne(n!.id, geraet);
+  }
+  /** Verbindet das angemeldete Konto, wenn Name und Geburtstag stimmen. Schon verbunden zählt als Erfolg. */
+  async verbinde(w: Wer, p: Ausgewiesen): Promise<boolean> {
+    if (!w.ich) return false;
+    const da = await this.sql<{ konto: number }[]>`select konto from bundid_konten where hash = ${p.hash} or konto = ${w.konto}`;
+    if (da.length) return this.istSelbst(w, p);
+    if (w.geboren !== geburtstag(p.geboren) || !gleicherName(w.name, p)) { await this.merke(w.konto, 'BundID einer anderen Person'); return false; }
+    await this.sql`select bundid_verbinden(${w.sitzung}, ${p.hash})`;
+    return true;
+  }
+  /** Gehört der gezeigte Ausweis zu diesem Konto? `still`: Bei Befragungen steht nirgends, wann jemand mitgemacht hat. */
+  async istSelbst(w: Wer, p: Ausgewiesen, still = false): Promise<boolean> {
+    const ja = (await this.sql`select from bundid_konten where hash = ${p.hash} and konto = ${w.konto}`).length === 1;
+    if (!ja || !still) await this.merke(w.konto, ja ? 'Mit Ausweis bestätigt' : 'BundID einer anderen Person');
+    return ja;
+  }
+
   /* ---------- Sitzungen ---------- */
   /** `still` ist eine Nachfrage ohne Zutun des Menschen. Sie verlängert die Sitzung nicht. */
   async wer(schluessel: string, still = false): Promise<Wer | 'code' | undefined> {
     if (!/^[\w-]{43}$/.test(schluessel)) return undefined;
     const hash = pruefsumme(schluessel);
-    const [s] = await this.sql<{ stufe: number; konto: number; name: string; rolle: string | null; inhaber: string | null; geboren: string | null; anschrift: string | null; nachweis: string[]; verein: string | null; vereinsname: string | null; geraet: number | null; eigenes: boolean }[]>`
-      select s.stufe, s.konto, s.nachweis, s.geraet, coalesce(g.eigenes, false) as eigenes, k.name, k.rolle, k.inhaber, i.geboren, i.anschrift, v.id as verein, v.name as vereinsname
+    const [s] = await this.sql<{ stufe: number; konto: number; name: string; rolle: string | null; inhaber: string | null; geboren: string | null; anschrift: string | null; nachweis: string[]; verein: string | null; vereinsname: string | null; geraet: number | null; eigenes: boolean; passwort: boolean }[]>`
+      select k.passwort is not null as passwort, s.stufe, s.konto, s.nachweis, s.geraet, coalesce(g.eigenes, false) as eigenes, k.name, k.rolle, k.inhaber, i.geboren, i.anschrift, v.id as verein, v.name as vereinsname
       from sitzungen s join konten k on k.id = s.konto left join inhaber i on i.id = k.inhaber left join geraete g on g.id = s.geraet
         left join lateral (select x.id, x.name from vertretungen t join inhaber x on x.id = t.verein where t.konto = k.id order by x.id limit 1) v on true
       where s.hash = ${hash} and s.erstellt > now() - (case s.stufe when 1 then ${GRENZEN.code / 1000}::float8 else ${GRENZEN.laengstens / 1000}::float8 end) * interval '1 second'
@@ -203,7 +241,7 @@ export class Anmeldung {
     if (!s) return undefined;
     if (s.stufe === 1) return 'code';
     if (!still) await this.sql`update sitzungen set zuletzt = now() where hash = ${hash} and zuletzt < now() - interval '10 seconds'`;
-    const grund = { konto: s.konto, name: s.name, geboren: s.geboren ?? '', anschrift: s.anschrift ?? '', nachweis: s.nachweis, sitzung: hash, geraet: s.geraet, eigenes: s.eigenes };
+    const grund = { konto: s.konto, name: s.name, geboren: s.geboren ?? '', anschrift: s.anschrift ?? '', nachweis: s.nachweis, sitzung: hash, geraet: s.geraet, eigenes: s.eigenes, passwort: s.passwort };
     if (s.rolle !== null) return istRolle(s.rolle) ? { ...grund, rolle: s.rolle } : undefined;
     return { ...grund, ich: s.inhaber!, ...(s.verein ? { verein: { id: s.verein, name: s.vereinsname! } } : {}) };
   }
@@ -217,7 +255,8 @@ export class Anmeldung {
     const [k] = await this.sql<{ davor: Date | null; fehler_davor: number }[]>`select davor, fehler_davor from konten where id = ${w.konto}`;
     const sitzungen = await this.sql<{ erstellt: Date; zuletzt: Date; diese: boolean; name: string | null }[]>`select erstellt, zuletzt, hash = ${w.sitzung} as diese, (select name from geraete g where g.id = geraet) as name from sitzungen where konto = ${w.konto} and stufe = 2 and erstellt > now() - ${GRENZEN.laengstens / 1000} * interval '1 second' and zuletzt > now() - ${(w.rolle ? GRENZEN.ruhe.amt : GRENZEN.ruhe.buerger) / 1000} * interval '1 second' order by zuletzt desc`;
     const geraete = await this.sql<{ id: number; name: string; eigenes: boolean; zuletzt: Date; dieses: boolean }[]>`select id, name, eigenes, zuletzt, id is not distinct from ${w.geraet} as dieses from geraete where konto = ${w.konto} order by zuletzt desc`;
-    return { davor: k!.davor, fehler: k!.fehler_davor, sitzungen: [...sitzungen], geraete: [...geraete] };
+    const bundid = (await this.sql`select from bundid_konten where konto = ${w.konto}`).length === 1;
+    return { bundid, davor: k!.davor, fehler: k!.fehler_davor, sitzungen: [...sitzungen], geraete: [...geraete] };
   }
   async aufraeumen(): Promise<void> {
     await this.sql`delete from sitzungen where erstellt < now() - ${GRENZEN.laengstens / 1000} * interval '1 second' or (stufe = 1 and erstellt < now() - ${GRENZEN.code / 1000} * interval '1 second')`;

@@ -48,7 +48,7 @@ export function antragNeu(z: Zustand, wo: string, f: Fehler[], heute: string): H
   const zurueck = html`<p><a class="kern-link" href="#${id === 'urkunde' && rest !== '0' && rest ? ['', 'a-urkunde-ehe', 'a-urkunde-sterbe'][Number(rest)] ?? 'a-urkunde' : SEITE[id]}">Zurück</a></p>`;
   const anfang = html`${zurueck}${kopf(l.titel, l.text)}`;
   if (sperre) return html`${anfang}${hinweis('info', 'Gerade nicht möglich', sperre)}<div class="knoepfe">${link('Meine Vorgänge ansehen', 'vorgaenge', 'secondary')}</div>`;
-  if (l.ausweis && !bestaetigt(z, id)) return html`${anfang}<div class="schmal">${ausweisBox(z, id)}</div>`;
+  if (l.ausweis && !bestaetigt(z, id)) return html`${anfang}<div class="schmal">${ausweisBox(z, id, wo)}</div>`;
   return html`${anfang}<div class="schmal">
     ${fund && html`<dl class="kern-description-list">${paar('Sache', fund.was)}${paar('Gefunden', `${datum(fund.am)}, ${fund.ort}`)}</dl>`}
     ${l.ausweis && hinweis('success', 'Mit dem Ausweis bestätigt', html`${ausweisDaten(z, id)}<p class="kern-body">Die Bestätigung gilt nur für diesen Antrag.</p>`)}

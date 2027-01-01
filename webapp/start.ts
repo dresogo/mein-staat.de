@@ -11,6 +11,7 @@ import { erreichbar, starteDatenbank } from './postgres.ts';
 import { Protokoll } from './protokoll.ts';
 import { dateien, webapp } from './server.ts';
 import { PRIVAT, sichereTaeglich } from './sicherung.ts';
+import { testdienste, verknuepfe } from './testdienste.ts';
 import { virenpruefer } from './virenpruefung.ts';
 
 const wurzel = join(import.meta.dirname, '..');
@@ -35,6 +36,7 @@ async function starte(): Promise<void> {
   const port = Number(process.env['PORT'] ?? 8090);
   // Vor der Datenbank prüfen: Ein zweiter Start würde sonst die des ersten beenden.
   if (await erreichbar(port)) { zeige(`http://localhost:${port}`, ''); throw new Error(`Auf Port ${port} läuft schon etwas, vielleicht die Webapp selbst: http://localhost:${port}\nMit PORT=… lässt sich ein anderer wählen.`); }
+  if (await erreichbar(port + 1)) throw new Error(`Port ${port + 1} ist belegt. Die Webapp braucht ihn für die nachgestellten Dienste. Mit PORT=… lässt sich ein anderes Paar wählen.`);
   baueSkript();
   const pg = await starteDatenbank(ordner, Number(process.env['DB_PORT'] ?? 54329));
   let zu = false;
@@ -50,8 +52,15 @@ async function starte(): Promise<void> {
     aufraeumen.push(() => protokoll.stoppe());
     const pruefer = virenpruefer(join(ordner, 'pruefung'));
     if (!pruefer.da) console.log('Kein Virenscanner gefunden. Dateien werden angenommen, aber als nicht geprüft angezeigt.');
+    const adressen = [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
+    const alle = dateien(wurzel);
+    // Was in einstellungen.json fehlt, ist nachgestellt. Das geht nur hier, weil diese Webapp nur von diesem Rechner aus erreichbar ist.
+    const nachgestellt = testdienste(`http://127.0.0.1:${port + 1}`, adressen, alle);
+    nachgestellt.server.on('error', () => alarm('Die nachgestellten Dienste sind ausgefallen.')).listen(port + 1, '127.0.0.1');
+    aufraeumen.push(() => { nachgestellt.server.close(); nachgestellt.server.closeAllConnections(); });
+    if (!einstellungen.bundid) await verknuepfe(pg.zugang);
     const server = webapp({
-      db, adressen: [`http://localhost:${port}`, `http://127.0.0.1:${port}`], dateien: dateien(wurzel), pruefer,
+      db, adressen, dateien: alle, pruefer, bundid: einstellungen.bundid ?? nachgestellt.bundid,
       melder: { alarm, zeigeCode: (k, c) => console.log(`Code für ${k}: ${c}`) },
     });
     server.on('error', (f: NodeJS.ErrnoException) => { console.error(f.code === 'EADDRINUSE' ? `Port ${port} ist schon belegt. Mit PORT=… lässt sich ein anderer wählen.` : 'Der Server ist ausgefallen.'); void beende(1); });

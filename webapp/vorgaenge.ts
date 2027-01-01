@@ -190,6 +190,14 @@ async function fuerAnzeige(sql: Tx, w: Wer, z: Zustand): Promise<Zustand> {
   };
 }
 
+/** Mitmachen darf, wer 16 ist und im Gebiet wohnt. Geburtstag und Wohnort kommen gerade vom Ausweis und werden nicht gespeichert. */
+// ponytail: Ob jemand im Bundesland wohnt, sagt die BundID nicht. Dafür bräuchte es eine Liste der Postleitzahlen, sobald es echte Befragungen eines Landes gibt.
+export async function darfMitmachen(app: Sql, w: Wer, befragung: string, p: { geboren: string; ort: string }): Promise<boolean> {
+  const [b] = await als(app, kontext(w), false, (sql) => sql<{ ebene: string }[]>`select ebene from befragungen where id = ${befragung}`);
+  const vor16 = `${Number(heute().slice(0, 4)) - 16}${heute().slice(4)}`;
+  return !!b && p.geboren <= vor16 && (b.ebene !== 'stadt' || p.ort.toUpperCase() === 'MUSTERSTADT');
+}
+
 export interface Ergebnis { z: Zustand; antwort: Antwort; vorgang?: string }
 /** Ein Aufruf aus dem Browser: ansehen oder handeln. Liefert den Zustand, aus dem die Seite entsteht. */
 export async function bearbeite(app: Sql, w: Wer, e: Eingabe): Promise<Ergebnis> {

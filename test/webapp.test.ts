@@ -146,12 +146,14 @@ describe('Webapp mit Datenbank', { skip: hindernis ?? false }, () => {
     const stimme = () => mina.app('bf-003', { formular: 'stimme' }, { 'b-wahl': '1' });
     assert.notEqual((await stimme()).melde, 'Antwort gezählt'); // ohne Bestätigung mit dem Ausweis nicht
     await mina.app('bf-003', { was: 'a-ja' }, { ausweis: 'bf-003' });
+    assert.notEqual((await stimme()).melde, 'Antwort gezählt'); // den Klick aus dem Beispiel gibt es hier nicht
+    assert.equal((await mina.weiseAus('bf-003', 'bf-003', 'Mina')).letzte.kopf['location'], '/#bf-003');
     const zugleich = await Promise.all([stimme(), stimme(), stimme()]);
     assert.equal(zugleich.filter((x) => x.melde === 'Antwort gezählt').length, 1);
     assert.equal((await a.besitzer`select anzahl from urne where befragung = 'bf-003' and nr = 1`)[0]!['anzahl'], 122);
     const spalten = await a.besitzer<{ column_name: string }[]>`select column_name from information_schema.columns where table_name in ('teilnahme', 'urne') order by 1`;
     assert.deepEqual([...new Set(spalten.map((x) => x.column_name))], ['anzahl', 'befragung', 'inhaber', 'nr']);
-    assert.equal((await a.besitzer`select * from protokoll where was ilike '%stimme%' or vorgang like 'bf-%'`).length, 0);
+    assert.equal((await a.besitzer`select * from protokoll where was ilike '%stimme%' or was ilike '%ausweis%' or vorgang like 'bf-%'`).length, 0);
     // Ein Zwischenstand kommt nicht einmal bis zum Server.
     const zwischen = await als(a.db.app, { inhaber: [], rolle: 'beteiligung' }, false, (sql) => sql<{ anzahl: number }[]>`select anzahl from auszaehlung where befragung = 'bf-003' and nr > 0`);
     assert.deepEqual(zwischen.map((x) => x.anzahl), [0, 0]);

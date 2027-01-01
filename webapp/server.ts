@@ -1,4 +1,5 @@
 // Der Server der Webapp. Er prüft jeden Aufruf neu: Herkunft, Anmeldung, Form der Eingaben und danach in vorgaenge.ts die Rechte.
+import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
@@ -11,17 +12,19 @@ import { IMMER, TYP, anschluss, bytes, netz, rumpf } from '../server.ts';
 import type { Ansicht } from './ansicht.ts';
 import { Anmeldung, geraetName, type Melder, type Wer } from './anmeldung.ts';
 import type { Datenbank } from './datenbank.ts';
-import { anmeldeseite, codeseite, huelle, kontoseite, nachricht, passwortseite, warnung } from './seiten.ts';
+import { istZweck } from '../beispiel/src/ausweis.ts';
+import { Bundid, type Ausgewiesen, type BundidZugang } from './bundid.ts';
+import { anmeldeseite, codeseite, huelle, kontoseite, nachricht, passwortseite, warnung, weiterleiten } from './seiten.ts';
 import { Abgelehnt } from './dateipruefung.ts';
 import { HOECHSTENS as DATEI, darfAnhaengen, holeAnhang, nimmAnhang, type Ziel } from './anhaenge.ts';
 import type { Pruefer } from './virenpruefung.ts';
-import { VORGANG, bearbeite, type Eingabe } from './vorgaenge.ts';
+import { VORGANG, bearbeite, darfMitmachen, type Eingabe } from './vorgaenge.ts';
 
 BETRIEB.echt = true;
 // Anders als die Webseite muss die Webapp ihren eigenen Server aufrufen dürfen, sonst niemanden.
 const KOPF = { ...IMMER, 'content-security-policy': `${IMMER['content-security-policy']}; connect-src 'self'` };
-const HOECHSTENS = { formular: 4_000, app: 100_000, feld: 5_000, felder: 100 };
-export const ANFRAGEN = { je: 60_000, sitzung: 240, anschluss: 1_200, dateien: 30 };
+const HOECHSTENS = { formular: 4_000, bundid: 200_000, app: 100_000, feld: 5_000, felder: 100 };
+export const ANFRAGEN = { je: 60_000, sitzung: 240, anschluss: 1_200, dateien: 30, bundid: 30 };
 const ZUGLEICH = 4; // so viele Dateien nimmt der Server gleichzeitig an, jede belegt bei der Prüfung Speicher
 const VERGEBLICH = 20; // so viele fremde Aktenzeichen je Sitzung, dann gibt es einen Alarm
 const GRUND = { falsch: 'Benutzername, Passwort oder Code stimmen nicht.', gesperrt: 'Zu viele Versuche oder zu lange gewartet. Bitte melden Sie sich in 15 Minuten noch einmal an.', voll: 'Gerade melden sich sehr viele an. Bitte versuchen Sie es gleich noch einmal.' };
@@ -58,7 +61,7 @@ export function leseEingabe(roh: string): Eingabe & { still: boolean } {
 }
 
 /* ---------- Bremse und Reihenfolge ---------- */
-const bremse = (art: 'sitzung' | 'anschluss' | 'dateien') => {
+const bremse = (art: 'sitzung' | 'anschluss' | 'dateien' | 'bundid') => {
   let gezaehlt = new Map<string, number>(); let seit = 0;
   return (wer: string): boolean => {
     if (Date.now() - seit > ANFRAGEN.je || gezaehlt.size > 10_000) { gezaehlt = new Map(); seit = Date.now(); }
@@ -89,7 +92,9 @@ export function dateien(wurzel: string): Map<string, Buffer> {
 }
 
 /** `adressen`: unter welchen Adressen die Webapp erreichbar ist, etwa http://localhost:8090. Jede andere lehnt sie ab. */
-export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer }): Server {
+export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer; bundid?: BundidZugang }): Server {
+  const bundid = o.bundid && new Bundid(o.bundid);
+  BETRIEB.dienste = { ...(o.bundid ? { ausweis: o.bundid.art } : {}) };
   const anmeldung = new Anmeldung(o.db.tor, o.melder);
   setInterval(() => { anmeldung.aufraeumen().catch(() => {}); o.db.tor`select anhaenge_aufraeumen()`.catch(() => {}); }, 60_000).unref();
   const sicher = o.adressen.every((a) => a.startsWith('https:'));
@@ -102,9 +107,12 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
   const GERAET = sicher ? '__Host-geraet' : 'geraet';
   const geraetVon = (a: IncomingMessage) => ({ schluessel: lies(a, GERAET), name: geraetName(a.headers['user-agent']) });
   const geraetCookie = (w: string) => `${GERAET}=${w}; Path=/; HttpOnly; SameSite=Strict; Max-Age=34560000${sicher ? '; Secure' : ''}`;
+  // Damit holt nur der Browser das Ergebnis ab, der auch zur BundID gegangen ist.
+  const WEG = sicher ? '__Host-bundid' : 'bundid';
+  const wegCookie = (w: string) => `${WEG}=${w}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${w ? 600 : 0}${sicher ? '; Secure' : ''}`;
   // Ohne Proxy zählt nur die echte Verbindung, den Kopf X-Forwarded-For kann jeder erfinden.
   const woher = (a: IncomingMessage) => (sicher ? anschluss(a) : netz(a.socket.remoteAddress ?? ''));
-  const [zuVieleSitzung, zuVieleAnschluss, zuVieleDateien] = [bremse('sitzung'), bremse('anschluss'), bremse('dateien')];
+  const [zuVieleSitzung, zuVieleAnschluss, zuVieleDateien, zuVieleBundid] = [bremse('sitzung'), bremse('anschluss'), bremse('dateien'), bremse('bundid')];
   let laden = 0;
   const nacheinander = reihe();
 
@@ -142,7 +150,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     return {
       ...rest, wo: e.wo, fuer: z.fuer, felder: z.felder, ...(fehler ? { fehler: true } : {}), ...(kopie ? { kopie: alsListe(z), still: true } : {}),
       menue: html`${menue(z, s).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`)}`.text,
-      schalter: schalter(z, s, e.wo).text, warnung: warnung(await anmeldung.neueGeraete(w)).text,
+      schalter: schalter(z, s, e.wo).text, warnung: warnung(await anmeldung.neueGeraete(w), w.passwort).text,
       inhalt: (e.wo === 'konto' ? kontoseite(w, await anmeldung.uebersicht(w)) : seite(z, s, e.wo, fehler ?? [], tagText(new Date()))).text,
     };
   }
@@ -171,6 +179,27 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     } catch (f) { if (f instanceof Abgelehnt) return [422, f.message]; throw f; } finally { laden--; }
   }
 
+  /* ---------- BundID ---------- */
+  const BUNDID = {
+    abgebrochen: 'Sie haben bei der BundID abgebrochen. Es wurde nichts geändert.', ungueltig: 'Die Antwort der BundID war ungültig oder kam zu spät. Bitte versuchen Sie es noch einmal.',
+    stufe: 'Dafür reicht diese Art der Anmeldung nicht. Bitte nehmen Sie bei der BundID den Online-Ausweis.', angaben: 'In der Antwort der BundID fehlen Angaben. Bitte kommen Sie mit Ihrem Ausweis ins Bürgerbüro.',
+    verbinden: 'Mit Ihrem Namen und Geburtstag gibt es hier schon ein Konto. Melden Sie sich einmal mit dem Passwort an und verbinden Sie es unter „Mein Konto“ mit der BundID.',
+    fremd: 'Der gezeigte Ausweis gehört nicht zu diesem Konto.', unverbunden: 'Ihr Konto ist noch nicht mit der BundID verbunden. Das geht unter „Mein Konto“.',
+    darfnicht: 'Mitmachen können alle ab 16 Jahren, die im Gebiet der Befragung wohnen. Nach Ihrem Ausweis trifft das nicht zu.',
+  };
+  /** Was nach dem Ausweisen geschieht. Liefert den Grund, wenn es nicht geht. */
+  async function weiseAus(w: Wer, zweck: string, p: Ausgewiesen): Promise<keyof typeof BUNDID | undefined> {
+    if (zweck === 'verbinden') return await anmeldung.verbinde(w, p) ? undefined : 'fremd';
+    const verbunden = (await anmeldung.uebersicht(w)).bundid;
+    if (zweck.startsWith('bf-')) {
+      if (!verbunden) return 'unverbunden'; // für Befragungen fragt die Webapp keinen Namen ab, also kann sie hier auch nichts verbinden
+      if (!await anmeldung.istSelbst(w, p, true)) return 'fremd';
+      if (!await darfMitmachen(o.db.app, w, zweck, p)) return 'darfnicht';
+    } else if (!await anmeldung.verbinde(w, p)) return 'fremd';
+    await anmeldung.setzeNachweis(w, [...new Set([...w.nachweis, zweck])]);
+    return undefined;
+  }
+
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 60_000, keepAliveTimeout: 5_000, connectionsCheckingInterval: 5_000, maxHeaderSize: 16_384 }, (anfrage, antwort) => {
     const sende = (status: number, inhalt: string | Buffer, kopf: Kopf): void => { antwort.writeHead(status, { ...KOPF, 'cache-control': 'no-store', ...kopf }).end(anfrage.method === 'HEAD' ? undefined : inhalt); };
     const text = (status: number, t: string): void => sende(status, t, { 'content-type': 'text/plain; charset=utf-8', ...(status === 413 ? { connection: 'close' } : {}) });
@@ -188,11 +217,12 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
       if (zuVieleAnschluss(woher(anfrage))) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
       const pfad = (anfrage.url ?? '').split('?')[0]!;
       const schluessel = schluesselVon(anfrage);
+      const adresse = o.adressen.find((a) => new URL(a).host === anfrage.headers.host)!;
 
       if (anfrage.method === 'GET' || anfrage.method === 'HEAD') {
         const datei = o.dateien.get(pfad);
         if (datei) return sende(200, datei, { 'content-type': TYP[extname(pfad)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
-        if (pfad === '/passwort') return await anmeldung.wer(schluessel) instanceof Object ? zeige(200, passwortseite()) : gehe('/');
+        if (pfad === '/passwort') { const w = await anmeldung.wer(schluessel); return !(w instanceof Object) ? gehe('/') : w.passwort ? zeige(200, passwortseite()) : gehe('/#konto'); }
         if (pfad.startsWith('/anhang/')) {
           const w = await anmeldung.wer(schluessel);
           if (!(w instanceof Object)) return gehe('/');
@@ -203,11 +233,40 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
           // Nie im Browser anzeigen, immer speichern: Eine Datei darf nicht als Teil dieser Seite laufen.
           return sende(200, d.inhalt, { 'content-type': 'application/octet-stream', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(d.name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}` });
         }
+        if (bundid && pfad === '/bundid/metadaten') return sende(200, bundid.metadaten(o.adressen[0]!), { 'content-type': 'application/samlmetadata+xml', 'content-disposition': 'attachment; filename="metadaten.xml"' });
+        if (bundid && pfad === '/bundid/fertig') {
+          if (anfrage.method === 'HEAD') return text(405, 'Nicht erlaubt');
+          const f = bundid.hole(new URL(anfrage.url!, adresse).searchParams.get('t') ?? '', lies(anfrage, WEG));
+          const aus = { 'set-cookie': wegCookie('') };
+          if (!f) return zeige(400, nachricht('Das hat nicht geklappt', BUNDID.ungueltig), aus);
+          if (f.zweck === 'anmelden') {
+            const a = await anmeldung.perBundid(f.wer, geraetVon(anfrage));
+            if ('grund' in a) return zeige(403, nachricht('Anmeldung nicht möglich', BUNDID.verbinden, '/', 'Zur Anmeldung'), aus);
+            if (schluessel) await anmeldung.abmelden(schluessel);
+            return gehe('/', { 'set-cookie': [wegCookie(''), cookie(a.schluessel), ...(a.geraet ? [geraetCookie(a.geraet)] : [])] });
+          }
+          return await nacheinander(schluessel, async () => {
+            const w = await anmeldung.wer(schluessel);
+            if (!(w instanceof Object) || !w.ich) return gehe('/', aus);
+            const grund = await weiseAus(w, f.zweck, f.wer);
+            return grund ? zeige(403, nachricht('Das hat nicht geklappt', BUNDID[grund], grund === 'unverbunden' ? '/#konto' : `/#${f.wo}`, 'Zurück'), aus) : gehe(`/#${f.wo}`, aus);
+          });
+        }
         if (pfad !== '/') return text(404, 'Nicht gefunden');
         const w = await anmeldung.wer(schluessel, true);
         return zeige(200, w === 'code' ? codeseite() : w ? huelle(w) : anmeldeseite());
       }
       if (anfrage.method !== 'POST') return text(405, 'Nicht erlaubt');
+      // Die Antwort der BundID kommt von einer fremden Seite und ohne unsere Cookies. Sie zählt nur mit gültiger Unterschrift und löst noch nichts aus.
+      if (bundid && pfad === '/bundid/antwort') {
+        if (!(anfrage.headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded')) return text(415, 'Falsches Format');
+        const roh = await rumpf(anfrage, HOECHSTENS.bundid);
+        if (roh === undefined) return text(413, 'Die Eingabe ist zu lang.');
+        const a = await bundid.pruefe(adresse, new URLSearchParams(roh).get('SAMLResponse') ?? '');
+        if ('marke' in a) return zeige(200, weiterleiten('Angaben geprüft', `/bundid/fertig?t=${a.marke}`));
+        if (a.fehler === 'ungueltig') await o.db.tor`insert into protokoll (was) values ('BundID-Antwort abgelehnt')`;
+        return zeige(a.fehler === 'abgebrochen' ? 200 : 403, nachricht(a.fehler === 'abgebrochen' ? 'Abgebrochen' : 'Das hat nicht geklappt', BUNDID[a.fehler], '/', 'Zurück zu mein-staat.de'));
+      }
       // Nur die eigene Seite darf etwas auslösen. Browser schicken Origin bei jedem POST mit.
       const site = anfrage.headers['sec-fetch-site'];
       if (!o.adressen.includes(anfrage.headers.origin ?? '') || (site !== undefined && site !== 'same-origin') || new URL(anfrage.headers.origin!).host !== anfrage.headers.host) return text(403, 'Bitte die Webapp selbst benutzen.');
@@ -233,7 +292,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         return a ? sende(200, JSON.stringify(a), { 'content-type': 'application/json' }) : text(401, 'Bitte melden Sie sich an.');
       }
 
-      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden', '/passwort', '/geraet'].includes(pfad)) return text(404, 'Nicht gefunden');
+      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden', '/passwort', '/geraet', ...(bundid ? ['/bundid'] : [])].includes(pfad)) return text(404, 'Nicht gefunden');
       if (!typ.startsWith('application/x-www-form-urlencoded')) return text(415, 'Falsches Format');
       const roh = await rumpf(anfrage, HOECHSTENS.formular);
       if (roh === undefined) return text(413, 'Die Eingabe ist zu lang.');
@@ -244,6 +303,14 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         if (w instanceof Object) await anmeldung.ueberallAbmelden(w); else await anmeldung.abmelden(schluessel);
         return gehe('/', abgemeldet);
       }
+      if (bundid && pfad === '/bundid') {
+        if (zuVieleBundid(woher(anfrage))) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
+        const [zweck, wo] = [feld('zweck'), feld('wo')];
+        if (zweck !== 'anmelden' && zweck !== 'verbinden' && !istZweck(zweck) || !/^[a-z0-9-]{1,80}$/.test(wo)) return text(400, 'Das geht so nicht.');
+        if (zweck !== 'anmelden') { const w = await anmeldung.wer(schluessel); if (!(w instanceof Object) || !w.ich) return gehe('/'); }
+        const weg = randomBytes(32).toString('base64url');
+        return zeige(200, weiterleiten('Weiter zur BundID', await bundid.beginne(adresse, weg, { zweck, wo })), { 'set-cookie': wegCookie(weg) });
+      }
       if (pfad === '/passwort' || pfad === '/geraet') {
         if (zuVieleSitzung(schluessel)) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
         return await nacheinander(schluessel, async () => {
@@ -252,7 +319,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
           if (pfad === '/geraet') {
             const wahl = feld('antwort');
             const ok = ['ja', 'nein', 'weg'].includes(wahl) && await anmeldung.geraet(w, Number(feld('id')), wahl === 'ja');
-            return gehe(ok && wahl === 'nein' ? '/passwort' : '/#konto');
+            return gehe(ok && wahl === 'nein' && w.passwort ? '/passwort' : '/#konto');
           }
           if (feld('neu') !== feld('neu2')) return zeige(422, passwortseite('Die beiden neuen Passwörter sind verschieden.'));
           const a = await anmeldung.aenderePasswort(w, feld('alt'), feld('neu'));

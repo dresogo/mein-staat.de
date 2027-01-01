@@ -207,6 +207,7 @@ function auftragTun(l: Lauf, art: string): Antwort | undefined {
 /* ---------- Ausweis und Befragungen ---------- */
 function ausweisTun(l: Lauf, was: string, zweck = ''): Antwort | undefined {
   if (!alsBuerger(l) || l.z.fuer !== 'ich') return;
+  if (BETRIEB.echt) return; // dort bestätigt nur die BundID, siehe webapp/server.ts
   const laufend = wert(l, 'ausweis');
   if (was === 'start' && istZweck(zweck)) l.z.felder['ausweis'] = zweck;
   else if (was === 'ja' && istZweck(laufend)) { l.z.nachweis = [...l.z.nachweis.filter((x) => x !== laufend), laufend]; leere(l.z, 'ausweis'); }
