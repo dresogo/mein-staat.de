@@ -8,12 +8,12 @@ const nein = (b: Buffer, was: RegExp) => assert.throws(() => pruefeDatei(b), (f)
 const pdf = (...objekte: (string | Buffer)[]) => Buffer.concat([Buffer.from('%PDF-1.7\n'), ...objekte.map((o) => Buffer.from(o)), Buffer.from('\ntrailer<</Root 1 0 R>>\n%%EOF')]);
 const liste = (inhalt: string, kopf = '/Type/ObjStm/Filter/FlateDecode') => { const d = deflateSync(inhalt); return pdf(`5 0 obj<<${kopf}/N 1/First 4/Length ${d.length}>>stream\n`, d, '\nendstream endobj'); };
 
-it('nimmt nur PDF, JPEG und PNG an [21]', () => {
+it('nimmt nur PDF, JPEG und PNG an [23]', () => {
   for (const b of ['', 'hallo', '<svg onload=alert(1)>', 'MZ\x90\0', 'PK\x03\x04', 'GIF89a', ' %PDF-1.4', '<html>%PDF-1.4']) nein(Buffer.from(b, 'latin1'), /keine PDF|beschädigt/);
   nein(Buffer.concat([PDF, Buffer.alloc(DATEI.hoechstens)]), /größer/);
   assert.equal(pruefeDatei(PDF).typ, 'application/pdf');
 });
-it('lehnt PDF-Dateien mit Programmen ab, auch versteckt [21]', () => {
+it('lehnt PDF-Dateien mit Programmen ab, auch versteckt [23]', () => {
   for (const t of ['/S/JavaScript/JS(app.alert(1))', '/S /J#61vaScript', '/JS 7 0 R', '/S/Launch/F(cmd.exe)', '/Type/EmbeddedFile', '/Names<</EmbeddedFiles 3 0 R>>', '/XFA 4 0 R', '/S/SubmitForm']) {
     nein(pdf(`1 0 obj<<${t}>>endobj`), /Programme/);
     nein(liste(`6 0 <<${t}>>`), /Programme/);

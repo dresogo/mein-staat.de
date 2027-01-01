@@ -70,7 +70,7 @@ describe('Dateien an Vorgängen', { skip: hindernis ?? false }, () => {
     await assert.rejects(als(a.db.app, { inhaber: ['p1'], konto: 1 }, true, (sql) => sql`update anhaenge set vorgang = 'fr-043' where name = 'meins.pdf'`));
     await kim.app('frage', { was: 'anhang-weg', wert: (await a.besitzer<{ id: string }[]>`select id from anhaenge where name = 'meins.pdf'`)[0]!.id });
   });
-  it('weist Schadcode, Gefälschtes und Übergroßes ab [21]', async () => {
+  it('weist Schadcode, Gefälschtes und Übergroßes ab [23]', async () => {
     const sascha = await a.browser('sascha');
     for (const [name, inhalt] of [['x.pdf', Buffer.from('MZ kein PDF')], ['x.pdf', Buffer.from('%PDF-1.4 /S/JavaScript/JS(x)')], ['x.svg', Buffer.from('<svg/>')]] as const) assert.equal((await sascha.haenge('frage', '', name, inhalt)).status, 422);
     assert.equal((await sascha.haenge('frage', '', 'x.pdf', Buffer.concat([PDF, Buffer.alloc(11 * 1024 * 1024)]))).status, 413);
