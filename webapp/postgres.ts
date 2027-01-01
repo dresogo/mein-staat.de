@@ -41,8 +41,9 @@ export async function starteDatenbank(ordner: string, port: number): Promise<{ z
     writeFileSync(geheim, JSON.stringify(z), { mode: 0o600 });
     const datei = join(ordner, 'anfang.txt');
     writeFileSync(datei, z.besitzer, { mode: 0o600 });
+    // SQL_ASCII nur für die Verwaltung: Mit UTF8 scheitert initdb unter Windows an Umlauten im Benutzernamen. Die Datenbank der Webapp ist UTF8.
     try {
-      execFileSync(join(bin, `initdb${EXE}`), ['-D', cluster, '-U', 'besitzer', '-A', 'scram-sha-256', `--pwfile=${datei}`, '-E', 'UTF8', '--locale=C', '--data-checksums'], { stdio: 'pipe' });
+      execFileSync(join(bin, `initdb${EXE}`), ['-D', cluster, '-U', 'besitzer', '-A', 'scram-sha-256', `--pwfile=${datei}`, '-E', 'SQL_ASCII', '--locale=C', '--data-checksums'], { stdio: 'pipe' });
     } finally { rmSync(datei, { force: true }); }
   }
   const zugang: Zugang = { port, ...(JSON.parse(readFileSync(geheim, 'utf8')) as Omit<Zugang, 'port'>) };
