@@ -16,6 +16,7 @@ let handelt = false;
 let getippt = false;
 let benutzt = Date.now();
 let zuletzt = '';
+let gewarnt = '';
 
 const wo = (): string => location.hash.slice(1) || 'start';
 let uhr = 0;
@@ -34,14 +35,15 @@ async function frage(o: { tun?: Eingang; still?: boolean; aktiv?: boolean } = {}
   if (!r.ok) { if (!o.still) melde(await r.text()); return false; }
   const a = await r.json() as Ansicht;
   if (meine !== nummer && !o.tun) return false;
-  if (o.still && (getippt || a.inhalt === zuletzt || document.activeElement?.closest('#konto form'))) return false;
+  if (o.still && (getippt || (a.inhalt === zuletzt && a.warnung === gewarnt) || document.activeElement?.closest('#konto form'))) return false;
 
   ({ felder, anlagen, fuer } = a); getippt = false;
   if (a.melde) melde(a.melde);
   if (a.kopie !== undefined) navigator.clipboard.writeText(a.kopie).then(() => melde('Liste kopiert, in eine Tabelle einfügen'), () => melde('Kopieren ist in diesem Browser nicht erlaubt'));
   if (a.gehe && a.gehe !== wo()) { location.hash = a.gehe; return true; }
   if (a.wo !== wo()) history.replaceState(null, '', `#${a.wo}`);
-  setze($('kontomenue')!, new Html(a.menue)); setze($('schalter')!, new Html(a.schalter)); setze(konto, new Html(a.inhalt)); zuletzt = a.inhalt;
+  setze($('kontomenue')!, new Html(a.menue)); setze($('schalter')!, new Html(a.schalter)); if (a.warnung !== gewarnt) setze($('warnung')!, new Html(gewarnt = a.warnung)); // nur bei Änderung, sonst liest der Screenreader sie jedes Mal vor
+  setze(konto, new Html(a.inhalt)); zuletzt = a.inhalt;
   document.title = `${a.fehler ? 'Fehler: ' : ''}${konto.querySelector('h1')?.textContent ?? 'Start'}, ${NAME}`;
   for (const b of konto.querySelectorAll<HTMLElement>('[data-breite]')) b.style.width = `${b.dataset['breite']}%`;
   if (a.fehler) $('fehlerliste')?.focus();

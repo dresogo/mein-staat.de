@@ -9,9 +9,9 @@ import { bereich, menue, schalter, seite } from '../beispiel/src/seiten.ts';
 import { tagText } from '../beispiel/src/zuschuss.ts';
 import { IMMER, TYP, anschluss, netz, rumpf } from '../server.ts';
 import type { Ansicht } from './ansicht.ts';
-import { Anmeldung, type Melder, type Wer } from './anmeldung.ts';
+import { Anmeldung, geraetName, type Melder, type Wer } from './anmeldung.ts';
 import type { Datenbank } from './datenbank.ts';
-import { anmeldeseite, codeseite, huelle, kontoseite } from './seiten.ts';
+import { anmeldeseite, codeseite, huelle, kontoseite, nachricht, passwortseite, warnung } from './seiten.ts';
 import { bearbeite, type Eingabe } from './vorgaenge.ts';
 
 BETRIEB.echt = true;
@@ -24,6 +24,7 @@ const VORGANG = /^(fr|vf|mm|an)-\d{3,12}$/;
 const GRUND = { falsch: 'Benutzername, Passwort oder Code stimmen nicht.', gesperrt: 'Zu viele Versuche oder zu lange gewartet. Bitte melden Sie sich in 15 Minuten noch einmal an.', voll: 'Gerade melden sich sehr viele an. Bitte versuchen Sie es gleich noch einmal.' };
 
 /* ---------- Eingaben ---------- */
+type Kopf = Record<string, string | string[]>;
 class Ungueltig extends Error {}
 const satz = (t: unknown, laenge: number): string => {
   if (typeof t !== 'string' || t.length > laenge) throw new Ungueltig();
@@ -92,7 +93,12 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
   const hosts = new Set(o.adressen.map((a) => new URL(a).host));
   const COOKIE = sicher ? '__Host-sitzung' : 'sitzung';
   const cookie = (w: string) => `${COOKIE}=${w}; Path=/; HttpOnly; SameSite=Strict${sicher ? '; Secure' : ''}`;
-  const schluesselVon = (a: IncomingMessage): string => a.headers.cookie?.split(/; */).find((x) => x.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
+  const lies = (a: IncomingMessage, name: string): string => a.headers.cookie?.split(/; */).find((x) => x.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
+  const schluesselVon = (a: IncomingMessage): string => lies(a, COOKIE);
+  // Daran erkennt die Webapp einen Browser wieder. Zum Anmelden reicht der Wert nicht.
+  const GERAET = sicher ? '__Host-geraet' : 'geraet';
+  const geraetVon = (a: IncomingMessage) => ({ schluessel: lies(a, GERAET), name: geraetName(a.headers['user-agent']) });
+  const geraetCookie = (w: string) => `${GERAET}=${w}; Path=/; HttpOnly; SameSite=Strict; Max-Age=34560000${sicher ? '; Secure' : ''}`;
   // Ohne Proxy zählt nur die echte Verbindung, den Kopf X-Forwarded-For kann jeder erfinden.
   const woher = (a: IncomingMessage) => (sicher ? anschluss(a) : netz(a.socket.remoteAddress ?? ''));
   const [zuVieleSitzung, zuVieleAnschluss] = [bremse('sitzung'), bremse('anschluss')];
@@ -133,16 +139,16 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     return {
       ...rest, wo: e.wo, fuer: z.fuer, felder: z.felder, anlagen: z.anlagen, ...(fehler ? { fehler: true } : {}), ...(kopie ? { kopie: alsListe(z), still: true } : {}),
       menue: html`${menue(z, s).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`)}`.text,
-      schalter: schalter(z, s, e.wo).text,
+      schalter: schalter(z, s, e.wo).text, warnung: warnung(await anmeldung.neueGeraete(w)).text,
       inhalt: (e.wo === 'konto' ? kontoseite(w, await anmeldung.uebersicht(w)) : seite(z, s, e.wo, fehler ?? [], tagText(new Date()))).text,
     };
   }
 
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 20_000, keepAliveTimeout: 5_000, connectionsCheckingInterval: 5_000, maxHeaderSize: 16_384 }, (anfrage, antwort) => {
-    const sende = (status: number, inhalt: string | Buffer, kopf: Record<string, string>): void => { antwort.writeHead(status, { ...KOPF, 'cache-control': 'no-store', ...kopf }).end(anfrage.method === 'HEAD' ? undefined : inhalt); };
+    const sende = (status: number, inhalt: string | Buffer, kopf: Kopf): void => { antwort.writeHead(status, { ...KOPF, 'cache-control': 'no-store', ...kopf }).end(anfrage.method === 'HEAD' ? undefined : inhalt); };
     const text = (status: number, t: string): void => sende(status, t, { 'content-type': 'text/plain; charset=utf-8', ...(status === 413 ? { connection: 'close' } : {}) });
-    const zeige = (status: number, t: string, kopf: Record<string, string> = {}): void => sende(status, t, { 'content-type': TYP['.html']!, ...kopf });
-    const zurStartseite = (kopf: Record<string, string>): void => sende(303, '', { location: '/', ...kopf });
+    const zeige = (status: number, t: string, kopf: Kopf = {}): void => sende(status, t, { 'content-type': TYP['.html']!, ...kopf });
+    const gehe = (location: string, kopf: Kopf = {}): void => sende(303, '', { location, ...kopf });
     const abgemeldet = { 'set-cookie': `${cookie('')}; Max-Age=0`, 'clear-site-data': '"cache", "storage"' };
 
     (async () => {
@@ -155,6 +161,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
       if (anfrage.method === 'GET' || anfrage.method === 'HEAD') {
         const datei = o.dateien.get(pfad);
         if (datei) return sende(200, datei, { 'content-type': TYP[extname(pfad)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+        if (pfad === '/passwort') return await anmeldung.wer(schluessel) instanceof Object ? zeige(200, passwortseite()) : gehe('/');
         if (pfad !== '/') return text(404, 'Nicht gefunden');
         const w = await anmeldung.wer(schluessel, true);
         return zeige(200, w === 'code' ? codeseite() : w ? huelle(w) : anmeldeseite());
@@ -177,7 +184,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         return a ? sende(200, JSON.stringify(a), { 'content-type': 'application/json' }) : text(401, 'Bitte melden Sie sich an.');
       }
 
-      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden'].includes(pfad)) return text(404, 'Nicht gefunden');
+      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden', '/passwort', '/geraet'].includes(pfad)) return text(404, 'Nicht gefunden');
       if (!typ.startsWith('application/x-www-form-urlencoded')) return text(415, 'Falsches Format');
       const roh = await rumpf(anfrage, HOECHSTENS.formular);
       if (roh === undefined) return text(413, 'Die Eingabe ist zu lang.');
@@ -186,15 +193,31 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
       if (pfad === '/abmelden' || pfad === '/ueberall-abmelden') {
         const w = pfad === '/ueberall-abmelden' ? await anmeldung.wer(schluessel) : undefined;
         if (w instanceof Object) await anmeldung.ueberallAbmelden(w); else await anmeldung.abmelden(schluessel);
-        return zurStartseite(abgemeldet);
+        return gehe('/', abgemeldet);
       }
-      const a = pfad === '/code' ? await anmeldung.code(schluessel, feld('code')) : await anmeldung.anmelden(feld('kennung'), feld('passwort'), woher(anfrage));
+      if (pfad === '/passwort' || pfad === '/geraet') {
+        if (zuVieleSitzung(schluessel)) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
+        return await nacheinander(schluessel, async () => {
+          const w = await anmeldung.wer(schluessel);
+          if (!(w instanceof Object)) return gehe('/');
+          if (pfad === '/geraet') {
+            const wahl = feld('antwort');
+            const ok = ['ja', 'nein', 'weg'].includes(wahl) && await anmeldung.geraet(w, Number(feld('id')), wahl === 'ja');
+            return gehe(ok && wahl === 'nein' ? '/passwort' : '/#konto');
+          }
+          if (feld('neu') !== feld('neu2')) return zeige(422, passwortseite('Die beiden neuen Passwörter sind verschieden.'));
+          const a = await anmeldung.aenderePasswort(w, feld('alt'), feld('neu'));
+          return 'grund' in a ? zeige(422, passwortseite(a.grund)) : zeige(200, nachricht('Passwort geändert', 'Ab jetzt gilt das neue Passwort. Alle anderen Geräte sind abgemeldet.', '/#konto', 'Zurück zu Mein Konto'), { 'set-cookie': cookie(a.schluessel) });
+        });
+      }
+      const geraet = geraetVon(anfrage);
+      const a = pfad === '/code' ? await anmeldung.code(schluessel, feld('code'), geraet) : await anmeldung.anmelden(feld('kennung'), feld('passwort'), woher(anfrage), geraet);
       if ('grund' in a) {
         const status = a.grund === 'falsch' ? 401 : a.grund === 'gesperrt' ? 429 : 503;
         return zeige(status, pfad === '/code' && a.grund === 'falsch' ? codeseite(GRUND.falsch) : anmeldeseite(GRUND[a.grund]));
       }
       if (pfad === '/anmelden' && schluessel) await anmeldung.abmelden(schluessel); // die alte Sitzung dieses Browsers endet
-      return zurStartseite({ 'set-cookie': cookie(a.schluessel) });
+      return gehe('/', { 'set-cookie': [cookie(a.schluessel), ...(a.geraet ? [geraetCookie(a.geraet)] : [])] });
     })().catch((f: unknown) => {
       // Nur der Fehlercode. Meldungen der Datenbank können Eingaben enthalten.
       console.error('Aufruf fehlgeschlagen:', (f as { code?: string } | null)?.code ?? (f instanceof Error ? f.name : 'unbekannter Fehler'));

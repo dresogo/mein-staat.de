@@ -26,19 +26,32 @@ export const codeseite = (meldung?: string): string => rahmen('Code eingeben', h
   <form class="formular" method="post" action="/code">${feld('code', 'Sechsstelliger Code', { auto: 'one-time-code', modus: 'numeric', hilfe: 'Er steht im Terminal, in dem die Webapp läuft, und gilt höchstens 90 Sekunden und nur einmal.' })}${absenden('Weiter')}</form>
   <form method="post" action="/abmelden"><button type="submit" class="alslink">Abbrechen</button></form></div></div>`);
 
+export const passwortseite = (meldung?: string): string => rahmen('Passwort ändern', html`<div class="konto breite"><div class="schmal">${kopf('Passwort ändern', 'Danach sind alle anderen Geräte abgemeldet.')}${fehler(meldung)}
+  <form class="formular" method="post" action="/passwort">${feld('alt', 'Bisheriges Passwort', { typ: 'password', auto: 'current-password' })}${feld('neu', 'Neues Passwort', { typ: 'password', auto: 'new-password', hilfe: `Mindestens ${GRENZEN.passwort.mindestens} Zeichen. Gut sind vier Wörter, die nichts miteinander zu tun haben.` })}${feld('neu2', 'Neues Passwort noch einmal', { typ: 'password', auto: 'new-password' })}${absenden('Passwort ändern')}</form>
+  <p class="neben">In der Datei daten/zugaenge.txt steht danach weiter das alte Passwort.</p><p><a class="kern-link" href="/#konto">Zurück zu Mein Konto</a></p></div></div>`);
+/** Eine Seite nur mit einer Nachricht und einem Weg zurück. */
+export const nachricht = (titel: string, text: string, ziel = '/', wort = 'Weiter'): string => rahmen(titel, html`<div class="konto breite"><div class="schmal">${kopf(titel, text)}<p><a class="kern-link" href="${ziel}">${wort}</a></p></div></div>`);
+
+const antwortKnopf = (id: number, antwort: string, t: string, art = 'secondary') => html`<form method="post" action="/geraet"><input type="hidden" name="id" value="${id}"><button type="submit" name="antwort" value="${antwort}" class="kern-btn kern-btn--${art}"><span class="kern-label">${t}</span></button></form>`;
+/** Steht auf jeder Seite oben, bis jemand geantwortet hat. */
+export const warnung = (neu: { id: number; name: string; erstellt: Date }[]): Html => html`${neu.map((g) => html`<div class="breite geraetwarnung">${hinweis('warning', 'Anmeldung von einem neuen Gerät', html`<p>${g.name}, am ${zeit(g.erstellt)}. Waren Sie das?</p><div class="knoepfe">${antwortKnopf(g.id, 'ja', 'Ja, das war ich')}${antwortKnopf(g.id, 'nein', 'Nein, abmelden und Passwort ändern')}</div>`)}</div>`)}`;
+
 export const huelle = (w: Wer): string => rahmen('Start', html`<div class="konto breite" id="konto" data-seite="${w.rolle ? 'kommune' : 'buerger'}"><h1 class="kern-heading-large">Einen Moment</h1><noscript><p>Dafür muss JavaScript eingeschaltet sein.</p></noscript></div><p id="meldung" role="status"></p>`, {
   skript: true, oben: html`<section class="angemeldet" aria-label="Ihr Konto"><div class="breite"><p><b>Angemeldet als ${w.name}</b><span>${w.rolle ? `${ROLLEN[w.rolle].stelle}, Stadt Musterstadt` : 'Bürgerkonto'}</span></p><div id="schalter"></div>
-  <form method="post" action="/abmelden"><a href="#konto">Mein Konto</a><button type="submit">Abmelden</button></form></div></section>`,
+  <form method="post" action="/abmelden"><a href="#konto">Mein Konto</a><button type="submit">Abmelden</button></form></div></section><div id="warnung" role="alert"></div>`,
 });
 
 const zeit = (d: Date) => d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'long', timeStyle: 'short' });
-export function kontoseite(w: Wer, u: { davor: Date | null; fehler: number; sitzungen: { erstellt: Date; zuletzt: Date; diese: boolean }[] }): Html {
+export function kontoseite(w: Wer, u: { davor: Date | null; fehler: number; sitzungen: { erstellt: Date; zuletzt: Date; diese: boolean; name: string | null }[]; geraete: { id: number; name: string; eigenes: boolean; zuletzt: Date; dieses: boolean }[] }): Html {
   const minuten = (w.rolle ? GRENZEN.ruhe.amt : GRENZEN.ruhe.buerger) / 60_000;
   return html`${kopf('Mein Konto', `Angemeldet als ${w.name}.`)}<div class="schmal">
-    ${u.fehler > 0 && hinweis('warning', 'Falsche Anmeldeversuche', `Vor Ihrer letzten Anmeldung ${u.fehler === 1 ? 'hat jemand einmal ein falsches Passwort oder einen falschen Code eingegeben' : `gab es ${u.fehler} falsche Eingaben von Passwort oder Code`}. Waren Sie das nicht, melden Sie sich überall ab und geben Sie Bescheid.`)}
+    ${u.fehler > 0 && hinweis('warning', 'Falsche Anmeldeversuche', `Vor Ihrer letzten Anmeldung ${u.fehler === 1 ? 'hat jemand einmal ein falsches Passwort oder einen falschen Code eingegeben' : `gab es ${u.fehler} falsche Eingaben von Passwort oder Code`}. Waren Sie das nicht, ändern Sie bitte Ihr Passwort.`)}
+    <section><h2 class="kern-heading-medium">Passwort</h2><p class="kern-body">Ändern Sie es, sobald jemand anderes es kennen könnte.</p><p><a class="kern-link" href="/passwort">Passwort ändern</a></p></section>
     <section><h2 class="kern-heading-medium">Letzte Anmeldung davor</h2><p class="kern-body">${u.davor ? zeit(u.davor) : 'Das ist Ihre erste Anmeldung.'}</p></section>
-    <section><h2 class="kern-heading-medium">Hier sind Sie angemeldet</h2><ul class="zutun">${u.sitzungen.map((s) => html`<li><b>${s.diese ? 'Dieser Browser' : 'Ein anderer Browser oder ein anderes Gerät'}</b><small>seit ${zeit(s.erstellt)}, zuletzt benutzt ${zeit(s.zuletzt)}</small></li>`)}</ul>
+    <section><h2 class="kern-heading-medium">Hier sind Sie angemeldet</h2><ul class="zutun">${u.sitzungen.map((s) => html`<li><b>${s.diese ? 'Dieser Browser' : s.name ?? 'Ein anderes Gerät'}</b><small>seit ${zeit(s.erstellt)}, zuletzt benutzt ${zeit(s.zuletzt)}</small></li>`)}</ul>
       <form method="post" action="/ueberall-abmelden"><button type="submit" class="kern-btn kern-btn--secondary"><span class="kern-label">Überall abmelden</span></button></form>
       <p class="neben">Ohne Ihr Zutun werden Sie nach ${minuten} Minuten abgemeldet, spätestens nach ${GRENZEN.laengstens / 3_600_000} Stunden.</p></section>
+    <section><h2 class="kern-heading-medium">Bekannte Geräte</h2><ul class="zutun">${u.geraete.map((g) => html`<li><b>${g.name}${g.dieses && ' (dieses Gerät)'}</b><small>zuletzt angemeldet ${zeit(g.zuletzt)}${!g.eigenes && ', noch nicht bestätigt'}</small>${!g.dieses && w.eigenes && antwortKnopf(g.id, 'weg', `${g.name} entfernen`)}</li>`)}</ul>
+      <p class="neben">${w.eigenes ? 'Meldet sich jemand von einem anderen Gerät an, steht hier oben auf jeder Seite eine Warnung. Eine E-Mail gibt es dazu nicht, weil mein-staat.de keine Adressen speichert.' : 'Dieses Gerät ist neu. Bestätigen können Sie es auf einem Gerät, das Sie schon länger benutzen. Haben Sie keins mehr, ändern Sie hier Ihr Passwort.'}</p></section>
     <div class="knoepfe">${link('Zur Startseite', 'start', 'secondary')}</div></div>`;
 }
