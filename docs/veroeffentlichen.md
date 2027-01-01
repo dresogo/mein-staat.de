@@ -2,7 +2,7 @@
 
 Vollständig läuft die Seite nur mit Node.js, weil die Formulare E-Mails verschicken. Beim Hetzner-Webhosting gibt es Node.js [ab dem Tarif L](https://docs.hetzner.com/de/managed/administration-on-konsoleh/nodejs/). Auf einem eigenen Server mit Node.js ab Version 22.24 oder 24.24 läuft sie auch, dann entfallen die Schritte in der konsoleH.
 
-**Noch nicht bei Hetzner ausprobiert.** Die Schritte folgen der Anleitung von Hetzner.
+Der Weg nur mit FTP ist seit dem 1. Januar 2027 in Betrieb. **Der vollständige Weg mit Node.js ist bei Hetzner noch nicht ausprobiert**, die Schritte folgen der Anleitung von Hetzner.
 
 ## Nur mit FTP, ohne Formulare
 

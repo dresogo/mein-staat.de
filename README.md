@@ -38,7 +38,7 @@ sequenceDiagram
 
 ## Stand
 
-Am 1. Januar 2027 ist die Webseite gebaut, aber noch nicht online.
+Seit dem 1. Januar 2027 ist die Webseite online: [mein-staat.de.dresogo.de](https://mein-staat.de.dresogo.de). Die Beispielkonten lassen sich dort ausprobieren. Die Formulare für Bewerbung, Kritik und Vorschläge sind noch nicht in Betrieb.
 
 | In den Beispielkonten fertig | Was es gibt |
 | --- | --- |
@@ -144,9 +144,9 @@ Die Zugänge stehen in `einstellungen.json`, nie im Repository. Jeder Dienst lä
 
 **Ohne Bewerbung** kannst du [Fehler und Ideen melden](https://github.com/dresogo/mein-staat.de/issues) oder einen Pull Request öffnen. Sprich größere Änderungen vorher in einem Issue ab.
 
-Sobald die Webseite online ist, geht Kritik am Projekt dort auch ohne GitHub und ohne Namen. Vorschläge an den Staat haben ein eigenes Formular. Sie werden gesammelt, gehen zurzeit aber an keine Behörde.
+Sobald die Formulare der Webseite in Betrieb sind, geht Kritik am Projekt dort auch ohne GitHub und ohne Namen. Vorschläge an den Staat haben ein eigenes Formular. Sie werden gesammelt, gehen zurzeit aber an keine Behörde.
 
-**Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben, sobald sie online ist. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
+**Fürs feste Team** kannst du dich über den Knopf „Jetzt bewerben“ auf der Webseite bewerben, sobald das Formular in Betrieb ist. Bis dahin reicht eine E-Mail an mein-staat.de@dresogo.de. Du bestätigst deine E-Mail-Adresse mit einem Code und schreibst dann, warum du mitmachen möchtest. Die Mitarbeit ist ehrenamtlich. Gesucht wird Hilfe bei:
 
 | Rolle | Aufgabe | Zeit pro Woche, geschätzt |
 | --- | --- | --- |
