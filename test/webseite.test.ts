@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path';
 import { bauen, fehlendeAngaben, verhindertVeroeffentlichung } from '../bauen.ts';
 import { EINTRAEGE } from '../beispiel/src/wegweiser.ts';
 import { ROLLEN } from '../beispiel/src/konten.ts';
+import { ftpPaket } from '../ftp.ts';
 import { seite, type Seite } from '../seite.config.ts';
+import { IMMER } from '../server.ts';
 
 const leer: Seite = { ...seite, betreiber: { name: '', strasse: '', ort: '', email: '' }, hoster: { name: '', anschrift: '', standort: '', protokolleGeloeschtNach: '' }, bewerbung: { postfach: '', geloeschtNach: '' } };
 const voll: Seite = {
@@ -94,4 +96,17 @@ test('die Zahlen auf der Startseite stimmen mit den Beispielkonten überein', ()
   assert.match(html, new RegExp(`Auskunft zu ${EINTRAEGE.length} Anliegen`));
   assert.equal(Object.keys(ROLLEN).length, 12, 'Startseite und README nennen zwölf Beschäftigte');
   assert.match(html, /Zwölf Beschäftigte/); assert.match(html, /für zwölf Beschäftigte/);
+});
+
+test('das Paket für FTP kommt ohne Node.js aus und behält die Sicherheitsangaben', () => {
+  const z = join(mkdtempSync(join(tmpdir(), 'ftp-')), 'ftp');
+  ftpPaket(z, voll);
+  const htaccess = readFileSync(join(z, '.htaccess'), 'utf8');
+  for (const [name, wert] of Object.entries(IMMER)) assert.ok(htaccess.includes(`Header always set ${name} "${wert}"`), name);
+  for (const datei of ['bewerbung.html', 'kritik.html', 'vorschlag.html']) assert.match(readFileSync(join(z, datei), 'utf8'), /mailto:kim@beispiel\.test/);
+  for (const datei of seiten(z)) {
+    const html = readFileSync(join(z, datei), 'utf8');
+    assert.doesNotMatch(html, /<form[^>]*action=|<script(?![^>]*src=)/, datei);
+    for (const [, ziel = ''] of html.matchAll(/(?:href|src)="([^"#]+)/g)) if (!/^(https:|mailto:)/.test(ziel)) assert.ok(existsSync(join(z, ziel)), `${datei}: ${ziel}`);
+  }
 });

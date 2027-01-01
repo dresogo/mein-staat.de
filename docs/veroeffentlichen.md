@@ -1,11 +1,21 @@
 # Veröffentlichen bei Hetzner
 
-Die Seite braucht Node.js, weil das Bewerbungsformular Codes per E-Mail verschickt. Beim Hetzner-Webhosting gibt es Node.js [ab dem Tarif L](https://docs.hetzner.com/de/managed/administration-on-konsoleh/nodejs/). Auf einem eigenen Server mit Node.js ab Version 22.24 oder 24.24 läuft sie auch, dann entfallen die Schritte in der konsoleH.
+Vollständig läuft die Seite nur mit Node.js, weil die Formulare E-Mails verschicken. Beim Hetzner-Webhosting gibt es Node.js [ab dem Tarif L](https://docs.hetzner.com/de/managed/administration-on-konsoleh/nodejs/). Auf einem eigenen Server mit Node.js ab Version 22.24 oder 24.24 läuft sie auch, dann entfallen die Schritte in der konsoleH.
 
 **Noch nicht bei Hetzner ausprobiert.** Die Schritte folgen der Anleitung von Hetzner.
 
-1. **Adresse anlegen:** `mein-staat-de.dresogo.de` in der konsoleH als eigene [Domain](https://docs.hetzner.com/de/managed/domain-and-dns/order-domain) anlegen, nicht als Subdomain. Für Subdomains lässt sich Node.js [laut Hetzner](https://docs.hetzner.com/de/managed/domain-and-dns/subdomain/) nicht einschalten.
-2. **Postfach anlegen:** `mein-staat-de@dresogo.de` als Postfach anlegen. Bei einer anderen Adresse `bewerbung.postfach` in `seite.config.ts` ändern. Von dort gehen die Codes raus, dort kommen Bewerbungen an. Das Passwort gehört weder ins Repository noch in einen Chat.
+## Nur mit FTP, ohne Formulare
+
+Ohne Node.js laufen Startseite, Beispielkonten, Impressum und Datenschutz. An der Stelle von Bewerbung, Kritik und Vorschlägen stehen Hinweisseiten mit der E-Mail-Adresse.
+
+1. In der konsoleH Adresse, Postfach, HTTPS und Löschfrist einrichten, siehe unten Schritte 1 bis 4. Für die Adresse reicht hier auch eine Subdomain. Die Frist in `seite.config.ts` (30 Tage) muss zur Einstellung passen.
+2. `npm ci` und `npm run ftp` ausführen.
+3. Den Inhalt von `ftp/` per SFTP (Port 22) in den Ordner der Adresse unter `public_html` laden, auch die versteckte Datei `.htaccess`. Zugangsdaten stehen in der konsoleH unter [`(S)FTP/SSH`](https://docs.hetzner.com/de/managed/administration-on-konsoleh/access-details/ftp-sftp/). Einfaches FTP überträgt das Passwort unverschlüsselt.
+
+## Vollständig, mit Formularen
+
+1. **Adresse anlegen:** `mein-staat.de.dresogo.de` in der konsoleH als eigene [Domain](https://docs.hetzner.com/de/managed/domain-and-dns/order-domain) anlegen, nicht als Subdomain. Für Subdomains lässt sich Node.js [laut Hetzner](https://docs.hetzner.com/de/managed/domain-and-dns/subdomain/) nicht einschalten.
+2. **Postfach anlegen:** `mein-staat.de@dresogo.de` als Postfach anlegen. Bei einer anderen Adresse `bewerbung.postfach` in `seite.config.ts` ändern. Von dort gehen die Codes raus, dort kommen Bewerbungen an. Das Passwort gehört weder ins Repository noch in einen Chat.
 3. **HTTPS einschalten:** Unter `SSL/HTTPS` ein kostenloses Zertifikat installieren. ([Anleitung](https://docs.hetzner.com/de/managed/ssl/ssl-guide/))
 4. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
 5. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
@@ -32,7 +42,7 @@ Der Code allein reicht nicht. Vor dem Start gehört dazu:
 4. **Echte IP-Adresse prüfen:** Nach dem Start von zwei Anschlüssen aus je einen Code anfordern. Klappt nach zehn Codes vom ersten Anschluss auch der zweite nicht mehr, sieht der Server nur die Adresse des Proxys. Dann muss `anschluss` in `server.ts` angepasst werden.
 5. **Aktuell bleiben:** Node.js und Pakete zeitnah erneuern. Dependabot meldet Lücken in Paketen, sobald es im Repository eingeschaltet ist.
 6. **Zertifikate festlegen:** Im DNS von `dresogo.de` einen CAA-Eintrag für die Zertifizierungsstelle setzen, die das Zertifikat ausstellt. Andere Stellen dürfen dann keines ausstellen. Wenn der Anbieter DNSSEC anbietet, einschalten.
-7. **Angriffe ausprobieren:** Nach dem Start und nach jeder Änderung `npm run angriffstest -- https://mein-staat-de.dresogo.de` ausführen. Der Befehl nimmt nur diese Adresse und den eigenen Rechner an, denn fremde Seiten so zu prüfen kann strafbar sein.
+7. **Angriffe ausprobieren:** Nach dem Start und nach jeder Änderung `npm run angriffstest -- https://mein-staat.de.dresogo.de` ausführen. Der Befehl nimmt nur diese Adresse und den eigenen Rechner an, denn fremde Seiten so zu prüfen kann strafbar sein.
 
 Beim Webhosting teilen sich mehrere Kunden einen Rechner. Für eine Seite, die gezielt angegriffen wird, ist ein eigener Server die bessere Wahl. Vorlagen dafür liegen in `betrieb/`:
 
