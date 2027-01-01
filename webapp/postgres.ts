@@ -1,5 +1,5 @@
 // Richtet eine eigene PostgreSQL-Datenbank im Ordner daten/ ein und startet sie. Sie ist nur von diesem Rechner aus erreichbar.
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -23,7 +23,7 @@ export function findeProgramme(): string | undefined {
 }
 const version = (ort: string): number => { try { return Number(/(\d+)/.exec(execFileSync(join(ort, `postgres${EXE}`), ['--version'], { encoding: 'utf8' }))?.[1] ?? 0); } catch { return 0; } };
 
-const erreichbar = (port: number): Promise<boolean> => new Promise((ok) => {
+export const erreichbar = (port: number): Promise<boolean> => new Promise((ok) => {
   const c = connect(port, '127.0.0.1', () => { c.destroy(); ok(true); });
   c.on('error', () => ok(false));
 });
@@ -31,7 +31,7 @@ const erreichbar = (port: number): Promise<boolean> => new Promise((ok) => {
 export async function starteDatenbank(ordner: string, port: number): Promise<{ zugang: Zugang; stoppe: () => Promise<void> }> {
   if (process.getuid?.() === 0) throw new Error('PostgreSQL startet nicht als Administrator (root). Bitte mit einem normalen Benutzerkonto starten.');
   const bin = findeProgramme();
-  if (!bin) throw new Error(`PostgreSQL ab Version ${MINDESTENS} fehlt auf diesem Rechner. Mac: brew install postgresql@18. Ubuntu und Debian: sudo apt install postgresql. Windows: https://www.postgresql.org/download/windows/`);
+  if (!bin) throw new Error(`PostgreSQL ab Version ${MINDESTENS} fehlt auf diesem Rechner. Mac: brew install postgresql@18. Ubuntu und Debian: sudo apt install postgresql. Windows: webapp-starten.cmd doppelklicken, das holt alles Nötige.`);
   const cluster = join(ordner, 'datenbank');
   const geheim = join(ordner, 'schluessel.json');
   if (!existsSync(join(cluster, 'PG_VERSION'))) {
@@ -48,7 +48,9 @@ export async function starteDatenbank(ordner: string, port: number): Promise<{ z
   const zugang: Zugang = { port, ...(JSON.parse(readFileSync(geheim, 'utf8')) as Omit<Zugang, 'port'>) };
 
   // Nach einem Absturz kann die alte Datenbank noch laufen. Sie gehört zu genau diesem Ordner.
-  if (existsSync(join(cluster, 'postmaster.pid'))) { try { execFileSync(join(bin, `pg_ctl${EXE}`), ['stop', '-D', cluster, '-m', 'fast', '-w'], { stdio: 'pipe' }); } catch { /* lief nicht mehr */ } }
+  // Ohne Ausgabekanal: Die Datenbank würde ihn erben, und der Aufruf käme nie zurück.
+  const pgCtl = (was: string[]) => execFileSync(join(bin, `pg_ctl${EXE}`), ['-D', cluster, ...was], { stdio: 'ignore' });
+  if (existsSync(join(cluster, 'postmaster.pid'))) { try { pgCtl(['stop', '-w', '-m', 'fast']); } catch { /* lief nicht mehr */ } }
   if (await erreichbar(port)) throw new Error(`Auf Port ${port} läuft schon etwas. Mit DB_PORT=… lässt sich ein anderer wählen.`);
 
   const einstellungen = {
@@ -56,13 +58,11 @@ export async function starteDatenbank(ordner: string, port: number): Promise<{ z
     // Keine Inhalte ins Protokoll, auch nicht bei Fehlern.
     log_statement: 'none', log_min_error_statement: 'panic', log_error_verbosity: 'terse', log_parameter_max_length: '0', log_parameter_max_length_on_error: '0',
   };
-  const kind: ChildProcess = spawn(join(bin, `postgres${EXE}`), ['-D', cluster, ...Object.entries(einstellungen).flatMap(([k, w]) => ['-c', `${k}=${w}`])], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let zuletzt = '';
-  kind.stderr!.on('data', (d: Buffer) => { zuletzt = (zuletzt + d.toString()).slice(-2_000); });
-  const zu = new Promise<void>((r) => kind.once('exit', () => r()));
-  for (let n = 0; !(await erreichbar(port)); n++) {
-    if (kind.exitCode !== null || n > 150) { kind.kill(); throw new Error(`Die Datenbank startet nicht:\n${zuletzt}`); }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return { zugang, stoppe: async () => { if (kind.exitCode === null) kind.kill('SIGINT'); await zu; } };
+  // pg_ctl statt postgres: Unter Windows gibt es damit Administratorrechte ab, sonst verweigert PostgreSQL den Start.
+  const protokoll = join(ordner, 'datenbank.log');
+  rmSync(protokoll, { force: true });
+  try {
+    pgCtl(['start', '-w', '-l', protokoll, '-o', Object.entries(einstellungen).map(([k, w]) => `-c ${k}=${w}`).join(' ')]);
+  } catch { throw new Error(`Die Datenbank startet nicht:\n${existsSync(protokoll) ? readFileSync(protokoll, 'utf8').slice(-2_000) : ''}`); }
+  return { zugang, stoppe: async () => { try { pgCtl(['stop', '-w', '-m', 'fast']); } catch { /* lief nicht mehr, etwa nach Strg+C unter Windows */ } } };
 }

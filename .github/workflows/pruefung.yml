@@ -44,3 +44,35 @@ jobs:
         run: npm test
       - name: Angriffe ausprobieren
         run: npm run angriffstest
+  # Startet die Webapp unter Windows wie nach einem Doppelklick, in einem Ordner mit Leerzeichen und Umlaut.
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Code holen
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ordner = "$env:RUNNER_TEMP\Jörg Beispiel"
+          New-Item -ItemType Directory "$ordner\mein-staat.de", "$ordner\AppData" | Out-Null
+          "LOCALAPPDATA=$ordner\AppData" >> $env:GITHUB_ENV
+          "ORDNER=$ordner\mein-staat.de" >> $env:GITHUB_ENV
+          Set-Location "$ordner\mein-staat.de"
+          git init -q .
+          $kopf = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
+          git -c "http.extraheader=AUTHORIZATION: basic $kopf" fetch -q --depth=1 "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" $env:GITHUB_SHA
+          git checkout -q FETCH_HEAD
+      - name: Startdatei ausprobieren
+        run: |
+          Set-Location $env:ORDNER
+          node test/windows.ts
+      - name: Tests mit den geladenen Programmen
+        run: |
+          Set-Location $env:ORDNER
+          $programme = "$env:LOCALAPPDATA\mein-staat\programme"
+          $env:PATH = "$(Resolve-Path "$programme\postgresql-*\bin");$(Resolve-Path "$programme\node-*");$env:PATH"
+          npm test

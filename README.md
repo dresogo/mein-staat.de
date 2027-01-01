@@ -81,18 +81,35 @@ Stell als Kim Beispiel eine Frage und beantworte sie danach als Musterstadt. Bei
 
 ### Webapp mit Datenbank
 
+#### Windows
+
+1. [Code als ZIP herunterladen](https://github.com/dresogo/mein-staat.de/archive/refs/heads/main.zip).
+2. ZIP-Datei mit der rechten Maustaste anklicken und „Alle extrahieren“ wählen.
+3. Im entpackten Ordner `webapp-starten.cmd` doppelklicken. Der Ordner mit dieser Datei kann eine Ebene tiefer liegen.
+
+Beim ersten Mal lädt die Datei Node.js und PostgreSQL herunter und vergleicht beide mit ihrer Prüfsumme. Das sind rund 430 MB und dauert ein paar Minuten, später geht es in Sekunden. Danach öffnen sich die Webapp im Browser und die Zugänge im Editor. Zum Beenden schließt du das schwarze Fenster.
+
+- Meldet Windows „Der Computer wurde durch Windows geschützt“, klick auf „Weitere Informationen“ und „Trotzdem ausführen“. Die Datei ist nicht signiert, deshalb warnt Windows.
+- Gebraucht wird Windows 10 oder 11. In Windows wird nichts installiert, Administratorrechte sind nicht nötig.
+- Programme und Daten liegen in `%LOCALAPPDATA%\mein-staat`. Löschst du dort den Ordner `daten`, beginnt die Webapp von vorn. Löschst du den ganzen Ordner, ist alles wieder weg.
+
+#### Mac und Linux
+
 Zusätzlich gebraucht wird [PostgreSQL](https://www.postgresql.org/download/) ab Version 15, auf dem Mac etwa mit `brew install postgresql@18`, unter Ubuntu mit `sudo apt install postgresql`. Einrichten musst du darin nichts.
 
 ```sh
 npm run webapp
 ```
 
-Beim ersten Start entsteht im Ordner `daten/` eine eigene Datenbank mit erfundenen Vorgängen. Danach läuft die Webapp unter http://localhost:8090. Datenbank und Webapp sind nur von deinem Rechner aus erreichbar.
+Beim ersten Start entsteht im Ordner `daten/` eine eigene Datenbank mit erfundenen Vorgängen. Danach läuft die Webapp unter http://localhost:8090. Von vorn beginnst du, wenn du die Webapp mit Strg+C beendest und den Ordner `daten/` löschst.
 
-- **Zugänge:** Benutzernamen und Passwörter stehen in `daten/zugaenge.txt`. Sie werden bei jeder neuen Datenbank ausgewürfelt.
-- **Als Amt anmelden:** Nach dem Passwort fragt die Seite nach einem Code. Er erscheint im Terminal.
+#### Anmelden
+
+Datenbank und Webapp sind nur von deinem Rechner aus erreichbar.
+
+- **Zugänge:** Benutzernamen und Passwörter stehen in `zugaenge.txt` im Ordner mit den Daten. Sie werden bei jeder neuen Datenbank ausgewürfelt.
+- **Als Amt anmelden:** Nach dem Passwort fragt die Seite nach einem Code. Er erscheint im Terminal, unter Windows im schwarzen Fenster.
 - **Beide Seiten gleichzeitig:** Öffne für das zweite Konto ein privates Fenster oder einen anderen Browser.
-- **Von vorn beginnen:** Webapp mit Strg+C beenden, Ordner `daten/` löschen, neu starten.
 
 ## Mitarbeiten
 

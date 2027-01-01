@@ -1,0 +1,3 @@
+# Überall gleiche Zeilenenden, auch unter Windows. Nur die Startdatei braucht dort die eigenen.
+* text=auto eol=lf
+*.cmd text eol=crlf

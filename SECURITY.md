@@ -17,5 +17,6 @@ Bitte melde Sicherheitslücken **nicht als öffentliches Issue**, sondern per E-
 - Anhänge werden nach Inhalt geprüft, auf Schadcode untersucht, unter eigenem Namen abgelegt und nur zum Herunterladen angeboten.
 - Keine Passwörter, Codes, Nachrichten oder Adressen in Protokolle schreiben.
 - Jede geschlossene Lücke bekommt einen Test, der ohne die Korrektur scheitert.
+- Die Startdatei für Windows lädt nur feste Versionen und vergleicht sie mit der Prüfsumme. Nach einem Sicherheitsupdate von Node.js oder PostgreSQL beides in `betrieb/windows.ps1` ändern.
 
 [Danach richtet sich der Betrieb](docs/veroeffentlichen.md#absichern).
