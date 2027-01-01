@@ -89,7 +89,7 @@ test('BundID in der Webapp', { skip: hindernis }, async (t) => {
   let a!: Aufbau;
   before(async () => { a = await aufbau(); });
   after(async () => { await a.stoppe(); });
-  const sitzung = (x: { kopf: Record<string, string | string[] | undefined> }) => [x.kopf['set-cookie'] ?? []].flat().find((c) => /^sitzung=\w/.test(c))?.split(';')[0];
+  const sitzung = (x: { kopf: Record<string, string | string[] | undefined> }) => [x.kopf['set-cookie'] ?? []].flat().find((c) => /^sitzung=[\w-]/.test(c))?.split(';')[0];
   const start = (c: string) => a.rufe('POST', '/app', { cookie: c, 'content-type': 'application/json' }, JSON.stringify({ wo: 'start', fuer: 'ich', felder: {}, sichtbar: true }));
 
   await t.test('Ein verbundenes Konto öffnet sich ohne Passwort', async () => {
