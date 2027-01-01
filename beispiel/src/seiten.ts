@@ -17,6 +17,8 @@ import { befragung, befragungAmt, befragungNeu, befragungen, befragungenAmt, off
 import { anmelden } from './ausweis.ts';
 import { alleTermine, anliegen, anliegenSeite, fuerGruppe, gebucht, gruppe as gruppenSeite, haeufig, lage, pflege, pflegeSeite, suchfeld, terminWahl, termine, themen } from './anliegen.ts';
 
+/** Eine hochgeladene Datei. Ohne `vorgang` wartet sie noch am Formular `platz`. `art` ist die verlangte Unterlage, bei Nachrichten leer. */
+export interface Datei { id: string; vorgang: string | null; platz: string; art: string; name: string; groesse: number; geprueft: boolean }
 export interface Zustand {
   antraege: Antrag[];
   anfragen: Anfrage[];
@@ -25,9 +27,12 @@ export interface Zustand {
   funde: Fund[];
   befragungen: Befragung[];
   stimmen: Stimmen;
+  zahlung?: 'offen' | 'bezahlt' | 'gescheitert' | 'abgebrochen'; // wie die letzte Zahlung zum offenen Vorgang steht, nur in der Webapp
+  raum?: string; // Link zum laufenden Videogespräch, nur in der Webapp
   nachweis: string[]; // wofür der nachgestellte Ausweis gerade bestätigt ist, je Vorgang neu
   felder: Record<string, string>; // angefangene Eingaben, nach Feld-Id
-  anlagen: string[]; // angehängte Beispieldateien als "neu:Name" oder "Aktenzeichen:Name"
+  anlagen: string[]; // angehängte Dateien als "neu:Name" oder "Aktenzeichen:Name"
+  dateien?: Datei[]; // echte Dateien, nur in der Webapp
   geaendert: Eintrag[]; // von der Kommune geänderte oder neue Seiten im Wegweiser
   suchen: Suche[];
   zeiten: Zeiten;
@@ -183,7 +188,17 @@ function frageNeu(z: Zustand, f: Fehler[]): Html {
 
 export const angehaengt = (z: Zustand, wo: string): string[] =>
   z.anlagen.filter((x) => x.startsWith(`${wo}:`)).map((x) => x.slice(wo.length + 1));
+const gross = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`);
+const dateiZeile = (d: Datei, entfernen = false) => html`<li><a class="kern-link" href="/anhang/${d.id}" download>${d.name}</a> <small>${gross(d.groesse)}${!d.geprueft && ', nicht auf Viren geprüft'}</small>${entfernen && html` <button type="button" class="alslink" data-tun="anhang-weg" data-wert="${d.id}" aria-label="Entfernen: ${d.name}">Entfernen</button>`}</li>`;
+/** Dateien an einer Nachricht. Im Beispiel gibt es nur die Namen. */
+const dateiListe = (z: Zustand, vorgang: string, namen: string[]) => namen.length > 0 && html`<ul class="dateien" aria-label="Anhänge">${namen.map((n) => { const d = z.dateien?.find((x) => x.vorgang === vorgang && x.name === n); return d ? dateiZeile(d) : html`<li>${n}</li>`; })}</ul>`;
+/** Verlangte Unterlagen an einem Vorgang, in der Webapp mit den Dateien dazu. */
+export const belege = (z: Zustand, vorgang: string, arten: string[], leer = 'keine'): Html | string => (!arten.length ? leer : !z.dateien ? arten.join(', ') : html`<ul class="dateien">${arten.map((a) => { const d = z.dateien!.filter((x) => x.vorgang === vorgang && x.art === a); return html`<li>${a.replace(/\.jpg$/, '')}${d.length > 0 && html`<ul>${d.map((x) => dateiZeile(x))}</ul>`}</li>`; })}</ul>`);
+const wartend = (z: Zustand, wo: string, art: string) => z.dateien?.filter((d) => !d.vorgang && d.platz === wo && d.art === art) ?? [];
+const waehler = (wo: string, art: string) => html`<label class="kern-btn kern-btn--secondary kern-btn--small datei"><span class="kern-label">Datei wählen</span><input type="file" id="datei-${wo}-${art.replace(/\W/g, '-')}" data-platz="${wo}" data-art="${art}" accept="${/\.jpg$/.test(art) ? 'image/jpeg,image/png' : 'application/pdf,image/jpeg,image/png'}" multiple aria-label="Datei wählen${art && `: ${art.replace(/\.jpg$/, '')}`}"></label>`;
+export const dateiHinweis = (): string => (BETRIEB.echt ? 'PDF, JPEG oder PNG, höchstens 10 MB je Datei. Aufnahmeort und Kameradaten werden aus Bildern entfernt. Fehlt etwas, fragt das Amt nach.' : 'Hier hängen Sie nur Beispieldateien an. Fehlt etwas, fragt das Amt nach.');
 export function unterlagen(z: Zustand, wo: string, liste: string[]): Html {
+  if (BETRIEB.echt) return html`<ul class="unterlagen">${liste.map((x) => { const da = wartend(z, wo, x); return html`<li><div><b>${x.replace(/\.jpg$/, '')}</b>${da.length ? html`<ul class="dateien">${da.map((d) => dateiZeile(d, true))}</ul>` : html`<small>noch nicht angehängt</small>`}</div>${waehler(wo, x)}</li>`; })}</ul>`;
   const dabei = angehaengt(z, wo);
   return html`<ul class="unterlagen">${liste.map((x) => html`<li><span><b>${x}</b><small>${dabei.includes(x) ? 'Beispieldatei angehängt' : 'noch nicht angehängt'}</small></span>
     <button type="button" class="kern-btn kern-btn--secondary kern-btn--small" data-tun="anlage" data-wert="${wo}:${x}" aria-label="${dabei.includes(x) ? 'Entfernen' : 'Beispieldatei anhängen'}: ${x}"><span class="kern-label">${dabei.includes(x) ? 'Entfernen' : 'Beispieldatei anhängen'}</span></button></li>`)}</ul>`;
@@ -201,7 +216,7 @@ function vereinNeu(z: Zustand, f: Fehler[]): Html {
         <div class="nebeneinander">${feld(z, f, 'kosten', 'Gesamtkosten in Euro', { modus: 'decimal' })}${feld(z, f, 'betrag', 'Gewünschter Zuschuss in Euro', { modus: 'decimal' })}</div>
         <p class="kern-body" id="grenze" aria-live="polite">${grenzeText(z.felder['kosten'] ?? '')}</p></div></fieldset>
       <fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Unterlagen</legend><div class="kern-fieldset__body">
-        <p class="kern-body">Hier hängen Sie nur Beispieldateien an. Fehlt etwas, fragt das Amt nach.</p>${unterlagen(z, 'neu', ANLAGEN)}</div></fieldset>
+        <p class="kern-body">${dateiHinweis()}</p>${unterlagen(z, 'neu', ANLAGEN)}</div></fieldset>
       <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Antrag absenden</span></button>
     </form>`;
 }
@@ -246,7 +261,7 @@ function aufgabe(z: Zustand, a: Antrag, r: Rolle, f: Fehler[]): Html {
     <details ${!!f.length && new Html('open')}><summary class="kern-title">Nicht einverstanden?</summary>${feld(z, f, 'hinweis', 'Hinweis an die Sachbearbeitung', { mehrzeilig: true })}<div class="knoepfe">${knopf('Zurückgeben', 'zurueckgeben', 'secondary')}</div></details>`);
   if (darf(a, r, 'abschliessen')) {
     const z_ = zuViel(a);
-    return box('Nachweis prüfen', html`<dl class="kern-description-list">${paar('Geplante Kosten', euro(a.kosten))}${paar('Tatsächliche Kosten', euro(a.nachweis!.ausgaben))}${paar('Bericht', a.nachweis!.bericht)}${paar('Belege', a.nachweis!.belege ? 'liegen vor' : 'fehlen')}</dl>
+    return box('Nachweis prüfen', html`<dl class="kern-description-list">${paar('Geplante Kosten', euro(a.kosten))}${paar('Tatsächliche Kosten', euro(a.nachweis!.ausgaben))}${paar('Bericht', a.nachweis!.bericht)}${paar('Belege', !a.nachweis!.belege ? 'fehlen' : z.dateien ? belege(z, a.id, ['Rechnungen und Belege']) : 'liegen vor')}</dl>
       ${z_ > 0 ? hinweis('warning', `${euro(z_)} zu viel gezahlt`, `Die Kosten waren niedriger als geplant. Der Zuschuss sinkt auf ${euro(a.vorschlag!.betrag - z_)}.`) : html`<p class="kern-body">Der Zuschuss bleibt innerhalb der Richtlinie.</p>`}
       <div class="knoepfe">${knopf(z_ > 0 ? 'Abschließen und zurückfordern' : 'Nachweis anerkennen', 'abschliessen')}</div>`);
   }
@@ -271,7 +286,7 @@ function vorgang(z: Zustand, a: Antrag, k: Konto, f: Fehler[]): Html {
   if (!r) return nichtGefunden();
   if (r === 'kasse') return auszahlung(a);
   const antrag = html`<section><h2 class="kern-heading-medium">Antrag</h2><p class="kern-body">${a.beschreibung}</p>
-        <dl class="kern-description-list">${paar('Zeitraum', `${datum(a.beginn)} bis ${datum(a.ende)}`)}${paar('Gesamtkosten', euro(a.kosten))}${paar('Beantragt', euro(a.betrag))}${paar('Unterlagen', a.anlagen.join(', ') || 'keine')}</dl></section>`;
+        <dl class="kern-description-list">${paar('Zeitraum', `${datum(a.beginn)} bis ${datum(a.ende)}`)}${paar('Gesamtkosten', euro(a.kosten))}${paar('Beantragt', euro(a.betrag))}${paar('Unterlagen', belege(z, a.id, a.anlagen))}</dl></section>`;
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>
     ${kopf(a.zweck, html`${a.verein}, Aktenzeichen ${a.id.toUpperCase()}`, marke(a.status))}${weg(a)}
     <div class="spalten"><div>
@@ -296,7 +311,8 @@ function auszahlung(a: Antrag): Html {
 }
 
 export const anhaenge = (z: Zustand, wo: string, dateien: string[], titel = 'Datei anhängen') => html`<details class="anhaenge" id="anhaenge-${wo}" ${angehaengt(z, wo).length > 0 && new Html('open')}><summary>${titel}</summary>
-  <p class="neben">Im Beispiel gibt es nur vorbereitete Dateien. Echte Dateien nimmt die Seite nicht an.</p>${unterlagen(z, wo, dateien)}</details>`;
+  ${BETRIEB.echt ? html`<p class="neben">PDF, JPEG oder PNG, höchstens 10 MB je Datei. Aufnahmeort und Kameradaten werden aus Bildern entfernt.</p>${wo === 'mangel' ? unterlagen(z, wo, dateien) : html`<ul class="dateien">${wartend(z, wo, '').map((d) => dateiZeile(d, true))}</ul>${waehler(wo, '')}`}`
+    : html`<p class="neben">Im Beispiel gibt es nur vorbereitete Dateien. Echte Dateien nimmt die Seite nicht an.</p>${unterlagen(z, wo, dateien)}`}</details>`;
 export const haken = (z: Zustand, id: string, text: string, an: boolean) =>
   html`<div class="kern-form-check"><input class="kern-form-check__checkbox" type="checkbox" id="${id}" name="${id}" ${(z.felder[id] ? z.felder[id] === 'ja' : an) && new Html('checked')}><label class="kern-label" for="${id}">${text}</label></div>`;
 
@@ -310,15 +326,18 @@ function videogespraech(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
     html`<li class="${eigene && 'ich'}"><span class="kopfbild" aria-hidden="true">${name.split(' ').slice(0, 2).map((w) => w[0]).join('')}</span><b>${name}</b><span>${klein}</span></li>`;
   switch (a.video) {
     case 'geplant': return buerger
-      ? box('Videogespräch', html`<p class="kern-body">Sie brauchen nur diesen Browser. Es wird nichts aufgezeichnet. Im Beispiel können Sie schon jetzt hinein, Kamera und Mikrofon bleiben aus.</p><div class="knoepfe">${knopf('Warteraum betreten', 'warten')}</div>`)
+      ? box('Videogespräch', html`<p class="kern-body">Sie brauchen nur diesen Browser. Es wird nichts aufgezeichnet. ${BETRIEB.dienste.video ? 'Zum Gespräch öffnet sich ein eigenes Fenster bei OpenTalk. Den Zugang dazu gibt es erst, wenn das Bürgerbüro Sie hereinlässt.' : 'Im Beispiel können Sie schon jetzt hinein, Kamera und Mikrofon bleiben aus.'}</p><div class="knoepfe">${knopf('Warteraum betreten', 'warten')}</div>`)
       : wechsel(s, dort, a.id, `${a.wer} betritt zum Termin den Warteraum. Danach lassen Sie ${a.wer} herein.`, eigener);
     case 'wartet': return buerger
       ? html`${box('Sie sind im Warteraum', html`<p class="kern-body">Das Bürgerbüro sieht, dass Sie da sind, und lässt Sie herein.</p><div class="knoepfe">${knopf('Warteraum verlassen', 'verlassen', 'secondary')}</div>`)}${wechsel(s, 'buero', a.id, 'Das Bürgerbüro lässt Sie herein.')}`
       : box(`${a.wer} wartet`, html`<p class="kern-body">Ohne Ihr Zutun kommt niemand ins Gespräch. Wer hier wartet, hat sich mit dem eigenen Konto angemeldet.</p><div class="knoepfe">${knopf('Hereinlassen', 'hereinlassen')}</div>`);
     case 'laeuft': return html`<section class="gespraech" aria-labelledby="gespraech"><h2 class="kern-heading-medium" id="gespraech">Gespräch läuft</h2>
       <ul>${kachel(buerger ? BUERO_PERSON : a.wer, buerger ? BUERO : 'per Video zugeschaltet')}${kachel(buerger ? a.wer : BUERO_PERSON, 'Sie', true)}</ul>
-      <p>Nachgestellt: Kamera und Mikrofon sind aus, es wird nichts übertragen.</p><div class="knoepfe">${knopf('Gespräch beenden', 'auflegen')}</div></section>
-      ${wechsel(s, buerger ? 'buero' : dort, a.id, 'So sieht die andere Seite das Gespräch.', eigener)}`;
+      ${!BETRIEB.dienste.video ? html`<p>Nachgestellt: Kamera und Mikrofon sind aus, es wird nichts übertragen.</p>`
+        : z.raum ? html`<p>${BETRIEB.dienste.video === 'test' ? 'Der Videodienst ist hier nachgestellt: Kamera und Mikrofon bleiben aus.' : 'Das Gespräch öffnet sich in einem neuen Fenster bei OpenTalk. Geben Sie den Link niemandem weiter.'}</p>`
+        : html`<p>Der Videodienst antwortet gerade nicht. Diese Seite versucht es gleich noch einmal. Sonst rufen Sie bitte an oder verschieben Sie den Termin.</p>`}
+      <div class="knoepfe">${z.raum && html`<a class="kern-btn kern-btn--primary" href="${z.raum}" target="_blank" rel="noopener noreferrer"><span class="kern-label">Videofenster öffnen</span></a>`}${knopf('Gespräch beenden', 'auflegen')}</div></section>
+      ${!BETRIEB.echt && wechsel(s, buerger ? 'buero' : dort, a.id, 'So sieht die andere Seite das Gespräch.', eigener)}`;
     case 'beendet': return buerger
       ? wechsel(s, 'buero', a.id, 'Das Bürgerbüro schreibt auf, was Sie besprochen haben. Sie bekommen es als Nachricht.')
       : box('Ergebnis festhalten', html`${fehlerliste(f)}${feld(z, f, 'ergebnis', 'Was wurde besprochen?', { mehrzeilig: true, hilfe: `${a.wer} bekommt den Text als Nachricht.` })}<div class="knoepfe">${knopf('Ergebnis senden', 'festhalten')}</div>`);
@@ -342,7 +361,7 @@ function anfrage(z: Zustand, a: Anfrage, s: Seite, f: Fehler[], heute: string): 
       ${a.termin && a.status !== 'erledigt' && !belegt && a.video !== 'fertig' && html`<details class="aufgabe" ${f.some((x) => x.feld === 'absage') && new Html('open')}><summary class="kern-title">Termin absagen oder verschieben</summary>${fehlerIn('absage')}
         ${feld(z, f, 'absage', buerger ? 'Grund' : 'Grund für die Absage', { wahl: buerger, hilfe: buerger ? 'Danach können Sie gleich einen neuen Termin wählen.' : `${a.wer} liest den Grund und bekommt drei neue Termine angeboten.` })}<div class="knoepfe">${knopf('Termin absagen', 'absagen', 'secondary')}</div></details>`}
       <section><h2 class="kern-heading-medium">Nachrichten</h2><ol class="nachrichten">${a.nachrichten.map((n) => html`<li class="${n.von === s && 'eigene'}"><p>${n.text}</p>
-        ${n.dateien.length > 0 && html`<ul class="dateien" aria-label="Anhänge">${n.dateien.map((d) => html`<li>${d}</li>`)}</ul>`}
+        ${dateiListe(z, a.id, n.dateien)}
         <small>${n.von === s && buerger ? 'Sie' : wer(n.von)}, ${kurz(n.am)}${n.von === s && (n.gelesen ? `, gelesen am ${kurz(n.gelesen)}` : ', noch nicht gelesen')}</small></li>`)}</ol></section>
       ${bis && (spaet ? hinweis('warning', buerger ? 'Die Antwort dauert länger als geplant' : 'Antwort ist überfällig', `Vorgesehen war sie bis ${datum(bis)}.`)
         : html`<p class="kern-body"><b>${buerger ? 'Antwort voraussichtlich bis' : 'Zu beantworten bis'} ${datum(bis)}.</b> Vorgesehen sind ${ANTWORT_WERKTAGE} Werktage.</p>`)}

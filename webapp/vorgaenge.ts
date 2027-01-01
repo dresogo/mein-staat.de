@@ -8,20 +8,22 @@ import type { Befragung } from '../beispiel/src/befragung.ts';
 import { FACHAMT_ZU, istFachamt, kontoArt, siehtAnfrage, siehtAntrag, siehtAuftrag, siehtMeldung, type Amtsrolle, type Fuer } from '../beispiel/src/konten.ts';
 import { LEISTUNGEN, type Auftrag, type Fund } from '../beispiel/src/leistung.ts';
 import type { Mangel } from '../beispiel/src/mangel.ts';
-import { kontoVon, type Zustand } from '../beispiel/src/seiten.ts';
+import { kontoVon, type Datei, type Zustand } from '../beispiel/src/seiten.ts';
 import { standardZeiten, type Zeiten } from '../beispiel/src/termine.ts';
 import type { Eintrag } from '../beispiel/src/wegweiser.ts';
 import type { Antrag } from '../beispiel/src/zuschuss.ts';
 import type { Wer } from './anmeldung.ts';
 import { als, type Kontext, type Tx } from './datenbank.ts';
 
+export const VORGANG = /^(fr|vf|mm|an)-\d{3,12}$/;
 type JSONValue = postgres.JSONValue;
 export const GRENZEN = { neueAmTag: 20, termine: 3, groesse: 200_000 };
 export type Vorgang = Antrag | Anfrage | Mangel | Auftrag;
 /** Was der Browser mitschickt. `server.ts` hat Form und Länge schon geprüft. */
-export interface Eingabe { wo: string; fuer: Fuer; felder: Record<string, string>; anlagen: string[]; sichtbar: boolean; tun?: Eingang }
+export interface Eingabe { wo: string; fuer: Fuer; felder: Record<string, string>; sichtbar: boolean; tun?: Eingang }
 
-const kontext = (w: Wer): Kontext => (w.rolle ? { inhaber: [], rolle: w.rolle } : { inhaber: [w.ich!, ...(w.verein ? [w.verein.id] : [])] });
+export const kontext = (w: Wer): Kontext => ({ konto: w.konto, ...(w.rolle ? { inhaber: [], rolle: w.rolle } : { inhaber: [w.ich!, ...(w.verein ? [w.verein.id] : [])] }) });
+export const handeltFuer = (w: Wer, gewuenscht: Fuer): Fuer => (w.verein && gewuenscht === 'verein' ? 'verein' : 'ich');
 export const amtVon = (v: Vorgang): Amtsrolle => ('leistung' in v ? LEISTUNGEN[v.leistung].amt : 'thema' in v ? 'buero' : 'ort' in v ? FACHAMT_ZU[v.stelle] : 'foerderung');
 export const inhaberVon = (v: Vorgang): string => ('verein' in v ? v.verein : v.wer);
 export const standVon = (v: Vorgang): string => ('status' in v ? v.status : v.stand);
@@ -29,9 +31,13 @@ export const standVon = (v: Vorgang): string => ('status' in v ? v.status : v.st
 export const ablage = (v: Vorgang): JSONValue => { if (!('ort' in v)) return v as unknown as JSONValue; const { auch: _, ...rest } = v; return rest as unknown as JSONValue; };
 const alle = (z: Zustand): Vorgang[] => [...z.anfragen, ...z.antraege, ...z.maengel, ...z.auftraege];
 
+/** So steht eine wartende Datei in `anlagen`. Die Abläufe kennen nur diese Namen, nie die Dateien selbst. */
+const schluesselVon = (d: Datei): string => `${d.platz}:${d.art || d.name}`;
+
 /* ---------- Laden ---------- */
 async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
   const eigene = kontext(w).inhaber;
+  const fuer = handeltFuer(w, e.fuer);
   // Die Bedingung steht hier und noch einmal als Regel in der Datenbank.
   const zeilen = await sql<{ art: string; daten: Vorgang }[]>`select art, daten from vorgaenge where ${w.rolle ? sql`amt = ${w.rolle === 'leitung' || w.rolle === 'kasse' ? 'foerderung' : w.rolle}` : sql`inhaber = any(${eigene})`} order by erstellt, id`;
   const art = <T extends Vorgang>(x: string) => zeilen.filter((v) => v.art === x).map((v) => v.daten as T);
@@ -39,7 +45,7 @@ async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
   const buerger = !w.rolle;
   const maengel = art<Mangel>('mm');
 
-  const [mit, zahl, fremde, zeiten, topf, funde, befragungen, dabei, urne, seiten, suchen, plattform, vorlieben] = await Promise.all([
+  const [mit, zahl, fremde, zeiten, topf, funde, befragungen, dabei, urne, seiten, suchen, plattform, vorlieben, anhaenge, zahlung] = await Promise.all([
     zusatz(buerger || maengel.length > 0, () => sql<{ mangel: string; inhaber: string }[]>`select mangel, inhaber from mitgemeldet`),
     zusatz(buerger && maengel.length > 0, () => sql<{ mangel: string; zahl: number }[]>`select mangel, zahl from mitgemeldet_zahl where mangel = any(${maengel.map((m) => m.id)})`),
     zusatz(buerger, () => sql<{ id: string; art: string; stand: Mangel['stand']; stelle: Mangel['stelle']; frei: NonNullable<Mangel['frei']>; von: string; zuletzt: string; mit: number }[]>`select * from maengel_oeffentlich where not id = any(${maengel.map((m) => m.id)})`),
@@ -55,7 +61,19 @@ async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
     zusatz(w.rolle === 'betreuung', () => sql<{ wort: string; anzahl: number }[]>`select wort, anzahl from suchwoerter order by anzahl desc, wort`),
     sql<{ daten: Zeiten }[]>`select daten from plattform where name = 'zeiten'`,
     zusatz(buerger, () => sql<{ ausgeblendet: string[] }[]>`select ausgeblendet from vorlieben where inhaber = ${w.ich!}`),
+    // Angehängtes zu dem Vorgang, der gerade offen ist, und was noch an einem Formular wartet.
+    sql<Datei[]>`select id, vorgang, platz, art, name, groesse, geprueft from anhaenge where vorgang = ${e.wo} or (vorgang is null and inhaber is not distinct from ${w.rolle ? null : fuer === 'verein' ? w.verein!.id : w.ich!}) order by id`,
+    zusatz(buerger && e.wo.startsWith('an-'), () => sql<{ stand: NonNullable<Zustand['zahlung']> }[]>`select stand from zahlungen where vorgang = ${e.wo} order by id desc limit 1`),
   ]);
+  // Gleiche Namen an einem Vorgang bekommen eine Nummer, sonst wäre unklar, welche Datei zu welcher Nachricht gehört.
+  const vergeben = new Set(anhaenge.filter((d) => d.vorgang).map((d) => d.name));
+  const dateien = anhaenge.map((d): Datei => {
+    if (d.vorgang) return { ...d };
+    let name = d.name;
+    for (let n = 2; vergeben.has(name); n++) name = d.name.replace(/(\.\w+)$/, ` (${n})$1`);
+    vergeben.add(name);
+    return { ...d, name };
+  });
 
   const platzhalter = (n: number) => Array.from({ length: Math.max(0, n) }, (_, i) => `?${i}`); // zählt mit, verrät aber keine Person
   for (const m of maengel) m.auch = buerger ? platzhalter(zahl.find((x) => x.mangel === m.id)?.zahl ?? 0) : mit.filter((x) => x.mangel === m.id).map((x) => x.inhaber);
@@ -70,9 +88,9 @@ async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
     })],
     funde, befragungen: befragungen.map((b) => b.daten),
     stimmen: { teilnahme: Object.fromEntries(befragungen.map((b) => [b.daten.id, dabei.filter((d) => d.befragung === b.daten.id).map((d) => d.inhaber)])), urne: Object.fromEntries(befragungen.map((b) => [b.daten.id, stand(b.daten.id)])) },
-    nachweis: w.nachweis, felder: { ...e.felder }, anlagen: [...e.anlagen], geaendert: seiten.map((s) => s.daten), suchen: [...suchen],
+    nachweis: w.nachweis, felder: { ...e.felder }, anlagen: [...new Set(dateien.filter((d) => !d.vorgang).map(schluesselVon))], dateien, geaendert: seiten.map((s) => s.daten), suchen: [...suchen],
     zeiten: plattform[0]?.daten ?? standardZeiten(), belegt: zeiten.map((x) => x.zeit), ausgeblendet: vorlieben[0]?.ausgeblendet ?? [],
-    fuer: w.verein && e.fuer === 'verein' ? 'verein' : 'ich', rolle: w.rolle ?? 'buero',
+    ...(zahlung[0] ? { zahlung: zahlung[0].stand } : {}), fuer, rolle: w.rolle ?? 'buero',
     inhaber: { ich: w.ich ?? '', verein: w.verein?.id ?? '' }, person: { geboren: w.geboren, anschrift: w.anschrift },
   };
 }
@@ -95,6 +113,7 @@ async function speichere(sql: Tx, w: Wer, vor: Zustand, z: Zustand, a: Antwort):
     return { ...v, id };
   };
 
+  let neuer: string | undefined;
   const davor = new Map(alle(vor).filter((v) => v.id).map((v) => [v.id, v]));
   for (const v of alle(z)) {
     if (!v.id) continue;
@@ -104,7 +123,7 @@ async function speichere(sql: Tx, w: Wer, vor: Zustand, z: Zustand, a: Antwort):
       if (w.rolle) throw new Error('Ämter legen keine Vorgänge an.');
       const [heute] = await sql<{ n: number }[]>`select count(*)::int as n from vorgaenge where inhaber = any(${kontext(w).inhaber}) and erstellt > now() - interval '1 day'`;
       if (heute!.n >= GRENZEN.neueAmTag) throw new Abbruch('Heute haben Sie schon sehr viele Vorgänge begonnen. Bitte machen Sie morgen weiter.');
-      const n = await umbenannt(v, v.id.slice(0, 2) as 'fr');
+      const n = await umbenannt(v, v.id.slice(0, 2) as 'fr'); neuer = n.id;
       await sql`insert into vorgaenge (id, inhaber, amt, stand, daten) values (${n.id}, ${inhaberVon(n)}, ${amtVon(n)}, ${standVon(n)}, ${sql.json(ablage(n))})`;
       continue;
     }
@@ -116,6 +135,12 @@ async function speichere(sql: Tx, w: Wer, vor: Zustand, z: Zustand, a: Antwort):
     if (inhaberVon(v) !== inhaberVon(alt)) throw new Error('Der Inhaber ändert sich nie.');
     if (amtVon(v) !== amtVon(alt)) await sql`select weitergeben(${v.id}, ${amtVon(v)}, ${sql.json(ablage(v))})`;
     else eins(await sql`update vorgaenge set stand = ${standVon(v)}, daten = ${sql.json(ablage(v))} where id = ${v.id}`);
+  }
+  // Abgeschickte Dateien gehören ab jetzt zum Vorgang.
+  for (const d of z.dateien ?? []) {
+    if (d.vorgang || z.anlagen.includes(schluesselVon(d))) continue;
+    d.vorgang = VORGANG.test(d.platz) ? d.platz : neuer ?? null;
+    eins(await sql`update anhaenge set vorgang = ${d.vorgang}, name = ${d.name} where id = ${d.id}`);
   }
   // Schutz gegen massenhaftes Reservieren: Auch angebotene Zeiten sind für andere gesperrt.
   const haelt = (x: Zustand) => x.anfragen.filter((f) => f.angebot.length || (f.termin ?? '') > heute()).length;
@@ -166,6 +191,14 @@ async function fuerAnzeige(sql: Tx, w: Wer, z: Zustand): Promise<Zustand> {
   };
 }
 
+/** Mitmachen darf, wer 16 ist und im Gebiet wohnt. Geburtstag und Wohnort kommen gerade vom Ausweis und werden nicht gespeichert. */
+// ponytail: Ob jemand im Bundesland wohnt, sagt die BundID nicht. Dafür bräuchte es eine Liste der Postleitzahlen, sobald es echte Befragungen eines Landes gibt.
+export async function darfMitmachen(app: Sql, w: Wer, befragung: string, p: { geboren: string; ort: string }): Promise<boolean> {
+  const [b] = await als(app, kontext(w), false, (sql) => sql<{ ebene: string }[]>`select ebene from befragungen where id = ${befragung}`);
+  const vor16 = `${Number(heute().slice(0, 4)) - 16}${heute().slice(4)}`;
+  return !!b && p.geboren <= vor16 && (b.ebene !== 'stadt' || p.ort.toUpperCase() === 'MUSTERSTADT');
+}
+
 export interface Ergebnis { z: Zustand; antwort: Antwort; vorgang?: string }
 /** Ein Aufruf aus dem Browser: ansehen oder handeln. Liefert den Zustand, aus dem die Seite entsteht. */
 export async function bearbeite(app: Sql, w: Wer, e: Eingabe): Promise<Ergebnis> {
@@ -188,11 +221,16 @@ export async function bearbeite(app: Sql, w: Wer, e: Eingabe): Promise<Ergebnis>
   }
   try {
     return await als(app, kontext(w), true, async (sql) => {
+      if (tun?.was === 'anhang-weg' && /^\d{1,15}$/.test(tun.wert ?? '')) { // geht nur, solange die Datei nicht abgeschickt ist
+        await sql`delete from anhaenge where id = ${tun.wert!}`;
+        const z = await lade(sql, w, e); vorbelegen(lauf(z));
+        return zeige(sql, z, { still: true, melde: 'Datei entfernt' });
+      }
       const z = await lade(sql, w, e);
       const vor = structuredClone(z);
       const a = tun ? tue(lauf(z), tun) : {};
       if (!a) return zeige(sql, z, { still: true });
-      if (a.fehler) return zeige(sql, { ...vor, felder: z.felder, anlagen: z.anlagen }, a);
+      if (a.fehler) return zeige(sql, { ...vor, felder: z.felder }, a);
       if (e.sichtbar) vermerkeGelesen(lauf(z));
       const fertig = await speichere(sql, w, vor, z, a);
       if (tun && (w.rolle || !z.befragungen.some((b) => b.id === e.wo))) await sql`insert into protokoll (konto, was, vorgang) values (${w.konto}, ${protokollName(tun)}, ${bekannt(e.wo, z)})`; // wann jemand abgestimmt hat, steht nirgends

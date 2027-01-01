@@ -1,13 +1,22 @@
 // Richtet eine eigene PostgreSQL-Datenbank im Ordner daten/ ein und startet sie. Sie ist nur von diesem Rechner aus erreichbar.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { delimiter, join } from 'node:path';
+import { promisify } from 'node:util';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const MINDESTENS = 15;
-export interface Zugang { port: number; besitzer: string; tor: string; app: string }
+const kennwort = (): string => randomBytes(24).toString('hex');
+export interface Zugang { port: number; besitzer: string; tor: string; app: string; waechter: string }
+
+/** Startet ein Programm von PostgreSQL, etwa pg_dump. Der Ordner steht nicht in den Argumenten, weil sie unter Windows an Umlauten scheitern können. */
+export async function programm(z: Zugang, name: 'pg_dump' | 'pg_restore', was: string[], ordner: string): Promise<void> {
+  const bin = findeProgramme();
+  if (!bin) throw new Error('PostgreSQL ist nicht installiert');
+  await promisify(execFile)(join(bin, `${name}${EXE}`), ['-h', '127.0.0.1', '-p', String(z.port), '-U', 'besitzer', '-w', ...was], { cwd: ordner, env: { ...process.env, PGPASSWORD: z.besitzer, PGREQUIREAUTH: 'scram-sha-256' }, windowsHide: true });
+}
 
 /** Sucht installierte Programme von PostgreSQL, die neueste Fassung zuerst. */
 export function findeProgramme(): string | undefined {
@@ -36,8 +45,7 @@ export async function starteDatenbank(ordner: string, port: number): Promise<{ z
   const geheim = join(ordner, 'schluessel.json');
   if (!existsSync(join(cluster, 'PG_VERSION'))) {
     mkdirSync(ordner, { recursive: true, mode: 0o700 });
-    const neu = () => randomBytes(24).toString('hex');
-    const z = { besitzer: neu(), tor: neu(), app: neu() };
+    const z = { besitzer: kennwort(), tor: kennwort(), app: kennwort(), waechter: kennwort() };
     writeFileSync(geheim, JSON.stringify(z), { mode: 0o600 });
     const datei = join(ordner, 'anfang.txt');
     writeFileSync(datei, z.besitzer, { mode: 0o600 });
@@ -47,6 +55,11 @@ export async function starteDatenbank(ordner: string, port: number): Promise<{ z
     } finally { rmSync(datei, { force: true }); }
   }
   const zugang: Zugang = { port, ...(JSON.parse(readFileSync(geheim, 'utf8')) as Omit<Zugang, 'port'>) };
+  if (!zugang.waechter) { // Datenbanken aus der ersten Fassung kennen diese Rolle noch nicht
+    zugang.waechter = kennwort();
+    const { port: _, ...z } = zugang;
+    writeFileSync(geheim, JSON.stringify(z), { mode: 0o600 });
+  }
 
   // Nach einem Absturz kann die alte Datenbank noch laufen. Sie gehört zu genau diesem Ordner.
   // Ohne Ausgabekanal: Die Datenbank würde ihn erben, und der Aufruf käme nie zurück.

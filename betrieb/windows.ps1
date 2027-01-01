@@ -1,4 +1,5 @@
-﻿# Wird von webapp-starten.cmd aufgerufen. Holt beim ersten Mal Node.js und PostgreSQL und startet die Webapp.
+﻿# Wird von webapp-starten.cmd und webapp-wiederherstellen.cmd aufgerufen. Holt beim ersten Mal Node.js und PostgreSQL und startet das gewünschte Programm.
+param([ValidateSet('start', 'wiederherstellen')][string]$Programm = 'start')
 # Installiert nichts in Windows und braucht keine Administratorrechte. Alles liegt in %LOCALAPPDATA%\mein-staat.
 # Diese Datei muss mit BOM gespeichert bleiben, sonst liest Windows PowerShell die Umlaute falsch.
 Set-StrictMode -Version 2
@@ -77,9 +78,9 @@ try {
     Set-Content -LiteralPath $merker -Value $stand -Encoding ASCII
   }
 
-  Write-Host 'Die Webapp startet.'
-  $oeffnen = if ($env:CI) { @() } else { @('--oeffnen') }
-  & $nodeExe (Join-Path $wurzel 'webapp\start.ts') @oeffnen
+  if ($Programm -eq 'start') { Write-Host 'Die Webapp startet.' }
+  $oeffnen = if ($env:CI -or $Programm -ne 'start') { @() } else { @('--oeffnen') }
+  & $nodeExe (Join-Path $wurzel "webapp\$Programm.ts") @oeffnen
   exit $LASTEXITCODE
 } catch {
   Write-Host ''

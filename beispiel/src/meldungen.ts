@@ -2,9 +2,9 @@
 import { html, Html } from './html.ts';
 import { datum, type Fehler } from './zuschuss.ts';
 import { ICH } from './anfrage.ts';
-import { FACHAMT_ZU, INHABER, ROLLEN, siehtMeldung, type Konto } from './konten.ts';
+import { BETRIEB, FACHAMT_ZU, INHABER, ROLLEN, siehtMeldung, type Konto } from './konten.ts';
 import { ARTEN, FOTOS, GRENZE, PRUEFEN_WERKTAGE, STELLEN, aehnliche, artName, faellig, oeffentlich, type Mangel, type Oeffentlich } from './mangel.ts';
-import { anhaenge, fehlerliste, feld, haken, hinweis, knopf, kopf, kurz, link, nichtGefunden, paar, stationen, wechsel, zeichen, type Zustand } from './seiten.ts';
+import { belege, anhaenge, fehlerliste, feld, haken, hinweis, knopf, kopf, kurz, link, nichtGefunden, paar, stationen, wechsel, zeichen, type Zustand } from './seiten.ts';
 
 const STAND: Record<Mangel['stand'], [string, string]> = {
   eingegangen: ['Wird geprüft', 'info'], rueckfrage: ['Rückfrage offen', 'warning'], inArbeit: ['In Arbeit', 'info'],
@@ -64,13 +64,13 @@ export function mangelNeu(z: Zustand, f: Fehler[]): Html {
 }
 
 const verlauf = (m: Mangel, s: Konto['seite']) => html`<section><h2 class="kern-heading-medium">Verlauf</h2><ol class="nachrichten">${m.verlauf.map((v) => html`<li class="${v.von === s && 'eigene'}"><p><b>${v.was}</b></p>${v.text && html`<p>${v.text}</p>`}<small>${v.von === s && s === 'buerger' ? 'Sie' : v.von === 'kommune' ? 'Musterstadt' : 'Meldende Person'}, ${kurz(v.am)}</small></li>`)}</ol></section>`;
-const angaben = (m: Mangel) => html`<section><h2 class="kern-heading-medium">Meldung</h2><p class="kern-body">${m.text}</p><dl class="kern-description-list">${paar('Ort', m.ort)}${paar('Zuständig', m.stelle)}${paar('Foto', m.foto ? 'angehängt' : 'keines')}</dl></section>`;
+const angaben = (z: Zustand, m: Mangel) => html`<section><h2 class="kern-heading-medium">Meldung</h2><p class="kern-body">${m.text}</p><dl class="kern-description-list">${paar('Ort', m.ort)}${paar('Zuständig', m.stelle)}${paar('Foto', !m.foto ? 'keines' : z.dateien ? belege(z, m.id, FOTOS) : 'angehängt')}</dl></section>`;
 const zeile = (id: string) => html`Aktenzeichen ${id.toUpperCase()}`;
 
 export function meldung(z: Zustand, m: Mangel, k: Konto, f: Fehler[], heute: string): Html {
   const weg = m.stand !== 'nichtMoeglich' && m.stand !== 'doppelt' && stationen(['Meldung', 'Prüfung', 'Arbeit', 'Behoben'], { eingegangen: 1, rueckfrage: 1, inArbeit: 2, behoben: 4 }[m.stand], 'Stand der Meldung');
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>${kopf(artName(m.art), html`${m.ort}, ${zeile(m.id)}`, standMarke(m))}${weg}
-    <div class="schmal">${k.seite === 'buerger' ? [fuerMelder(z, m, f), angaben(m)] : [angaben(m), fuersAmt(z, m, k, f, heute)]}${verlauf(m, k.seite)}</div>`;
+    <div class="schmal">${k.seite === 'buerger' ? [fuerMelder(z, m, f), angaben(z, m)] : [angaben(z, m), fuersAmt(z, m, k, f, heute)]}${verlauf(m, k.seite)}</div>`;
 }
 
 function fuerMelder(z: Zustand, m: Mangel, f: Fehler[]): Html {
@@ -102,7 +102,7 @@ function fuersAmt(z: Zustand, m: Mangel, k: Konto, f: Fehler[], heute: string): 
     return html`${frist}
       ${gleich.length > 0 && box('Schon gemeldet?', html`<p class="kern-body">Diese Meldungen derselben Art sind in Arbeit. Passt eine, läuft nur sie weiter.</p>${fehlerIn('m-original')}${auswahl(z, f, 'm-original', 'Gehört zu', gleich.map((x) => [x.id, `${x.id.toUpperCase()}, ${x.frei!.ort}`]))}<div class="knoepfe">${knopf('Zusammenlegen', 'm-zusammenlegen', 'secondary')}</div>`)}
       ${box('Prüfen und veröffentlichen', html`${fehlerIn('m-frei-ort', 'm-frei-text')}<p class="kern-body">Diese Fassung sehen alle. Streichen Sie Namen, Kennzeichen und alles, woran man Personen erkennt.</p>
-        ${feld(z, f, 'm-frei-ort', 'Ort')}${feld(z, f, 'm-frei-text', 'Beschreibung', { mehrzeilig: true })}${m.foto && haken(z, 'm-foto', 'Foto zeigen, es sind keine Gesichter und Kennzeichen darauf', false)}
+        ${feld(z, f, 'm-frei-ort', 'Ort')}${feld(z, f, 'm-frei-text', 'Beschreibung', { mehrzeilig: true })}${m.foto && !BETRIEB.echt && haken(z, 'm-foto', 'Foto zeigen, es sind keine Gesichter und Kennzeichen darauf', false)}
         <div class="knoepfe">${knopf('Übernehmen und veröffentlichen', 'm-freigeben')}</div>`)}
       ${klappe('Rückfrage stellen', 'm-frage', text('m-frage', 'Ihre Frage', 'm-fragen', 'Rückfrage senden'))}${abgeben}`;
   }

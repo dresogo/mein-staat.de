@@ -38,7 +38,7 @@ sequenceDiagram
 
 ## Stand
 
-Am 31. Dezember 2026 ist die Webseite gebaut, aber noch nicht online.
+Am 1. Januar 2027 ist die Webseite gebaut, aber noch nicht online.
 
 | In den Beispielkonten fertig | Was es gibt |
 | --- | --- |
@@ -54,9 +54,16 @@ Am 31. Dezember 2026 ist die Webseite gebaut, aber noch nicht online.
 
 Dieselben Abläufe gibt es auch [als Webapp mit Anmeldung, Server und Datenbank](#webapp-mit-datenbank). Sie läuft bisher nur auf dem eigenen Rechner und nur mit erfundenen Daten.
 
-**Fehlt noch, bevor echte Anträge hineindürfen:** Anmeldung mit BundID oder Ausweis, echte Dateianhänge mit Virenprüfung, Zahlungen, Sicherungen und eine Prüfung durch eine unabhängige Firma.
+| In der Webapp dazu | Was es gibt |
+| --- | --- |
+| Konto | Passwort ändern, bekannte Geräte, Warnung bei einer Anmeldung von einem neuen Gerät |
+| Dateianhänge | echte Dateien bis 10 MB, geprüft nach Inhalt und, wo vorhanden, mit dem Virenscanner des Rechners |
+| Sicherungen | täglich, verschlüsselt und jedes Mal mit Probe, dazu ein Protokoll außerhalb der Datenbank |
+| BundID, Zahlungen, Videogespräche | Anbindung fertig, aber [nur mit nachgestellten Gegenstellen ausprobiert](#echte-anbieter-anschließen) |
 
-**Geplant:** weitere Anträge, interne Abläufe der Ämter und echte Videogespräche.
+**Fehlt noch, bevor echte Anträge hineindürfen:** Verträge und Zugänge für BundID, Bezahldienst und OpenTalk, ein zertifiziertes Rechenzentrum und eine Prüfung durch eine unabhängige Firma.
+
+**Geplant:** weitere Anträge und interne Abläufe der Ämter.
 
 Die Beispielkonten laufen im Browser und verschicken nichts. Ausweis und Zahlungen sind nachgestellt. Personen, Vorgänge, Suchzahlen, Gebühren und Förderregeln darin sind erfunden. Die Auskünfte im Wegweiser haben den Stand 31. Dezember 2026.
 
@@ -109,7 +116,29 @@ Datenbank und Webapp sind nur von deinem Rechner aus erreichbar.
 
 - **Zugänge:** Benutzernamen und Passwörter stehen in `zugaenge.txt` im Ordner mit den Daten. Sie werden bei jeder neuen Datenbank ausgewürfelt.
 - **Als Amt anmelden:** Nach dem Passwort fragt die Seite nach einem Code. Er erscheint im Terminal, unter Windows im schwarzen Fenster.
+- **Mit der BundID:** Der Knopf auf der Anmeldeseite führt zu einer nachgestellten BundID auf deinem Rechner. Dort wählst du eine erfundene Person.
 - **Beide Seiten gleichzeitig:** Öffne für das zweite Konto ein privates Fenster oder einen anderen Browser.
+
+#### Sicherungen
+
+Im Ordner mit den Daten (unter Windows `%LOCALAPPDATA%\mein-staat\daten`, sonst `daten/`) entsteht beim Start und danach jeden Tag eine verschlüsselte Sicherung. Jede wird zur Probe eingespielt. Aufgehoben werden sieben tägliche, vier wöchentliche und zwölf monatliche.
+
+- **Schlüssel wegbringen:** Verschieb `sicherung-schluessel.txt` auf einen USB-Stick. Ohne diese Datei lässt sich keine Sicherung öffnen, auch nicht von dir.
+- **Zurückholen:** Beende die Webapp und doppelklick unter Windows `webapp-wiederherstellen.cmd`, sonst `npm run webapp-wiederherstellen`. Die ersetzte Datenbank bleibt als `mein_staat_alt_…` erhalten.
+- **Startet die Datenbank gar nicht mehr:** Lösch im Ordner mit den Daten nur den Ordner `datenbank` und hol danach eine Sicherung zurück.
+- **Zweiter Ort:** Leg eine Kopie von [einstellungen.beispiel.json](betrieb/einstellungen.beispiel.json) als `einstellungen.json` in den Ordner mit den Daten. Lösch darin `bundid`, `zahlung` und `video` und trag die Ordner für Sicherungen und Protokoll ein, am besten auf einer anderen Festplatte.
+
+#### Echte Anbieter anschließen
+
+Ohne Einstellungen startet die Webapp eine nachgestellte BundID, einen nachgestellten Bezahldienst und einen nachgestellten Videodienst auf deinem Rechner. Dort fließt kein Geld, und niemand fragt nach Ausweis, PIN oder Kontodaten. Mit den echten Anbietern wurde noch nichts ausprobiert.
+
+| Dienst | Anbindung | Was eine Kommune dafür braucht |
+| --- | --- | --- |
+| BundID | SAML 2.0 nach den Vorgaben der BundID | Anmeldung im Verwaltungsportal der BundID. Dort wird die Datei unter `/bundid/metadaten` hochgeladen. |
+| Zahlungen | Standard XBezahldienste 1.2 | Vertrag mit einem Bezahldienst, der ihn anbietet |
+| Videogespräche | OpenTalk ab Version 26 | eigenen oder gemieteten OpenTalk-Server mit einem Dienstkonto |
+
+Die Zugänge stehen in `einstellungen.json`, nie im Repository. Jeder Dienst lässt sich einzeln eintragen, die übrigen bleiben nachgestellt.
 
 ## Mitarbeiten
 
@@ -177,7 +206,15 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `server.ts` | prüft Herkunft, Anmeldung und Form jeder Eingabe |
 | `anmeldung.ts` | Passwörter, Codes, Sitzungen und Sperre nach Fehlversuchen |
 | `vorgaenge.ts` | lädt nur, was das Konto sehen darf, und speichert Änderungen |
-| `datenbank/001-anfang.sql` | Tabellen und Rechte. Die Datenbank prüft jeden Zugriff noch einmal selbst. |
+| `anhaenge.ts`, `dateipruefung.ts`, `virenpruefung.ts` | prüft Dateien und gibt sie nur an Beteiligte heraus |
+| `bundid.ts` | Anmeldung und Nachweis über die BundID |
+| `zahlung.ts` | fragt beim Bezahldienst nach, ob wirklich bezahlt ist |
+| `video.ts` | legt für jedes Gespräch einen Raum an und löscht ihn danach |
+| `testdienste.ts` | stellt diese drei Dienste auf dem eigenen Rechner nach |
+| `sicherung.ts`, `wiederherstellen.ts` | Sicherungen anlegen, erproben und zurückholen |
+| `protokoll.ts` | Protokoll außerhalb der Datenbank, das Änderungen bemerkt |
+| `einstellungen.ts` | liest `einstellungen.json` und lehnt Unbekanntes ab |
+| `datenbank/` | Tabellen und Rechte. Die Datenbank prüft jeden Zugriff noch einmal selbst. |
 | `browser.ts` | zeigt an, was der Server schickt |
 | `beispieldaten.ts` | erfundene Personen und Vorgänge für den ersten Start |
 
@@ -193,6 +230,7 @@ Eine Antwort kommt innerhalb von zwei Wochen, auch bei einer Absage. Wenn es pas
 | `npm run veroeffentlichen` | baut nur, wenn alle Angaben in `seite.config.ts` stehen |
 | `npm start` | startet den Webserver mit echtem E-Mail-Versand |
 | `npm run webapp` | startet die Webapp mit Datenbank auf dem eigenen Rechner |
+| `npm run webapp-wiederherstellen` | holt eine Sicherung der Webapp zurück |
 | `npm test` | prüft Typen, Links, die Regeln der Beispielkonten, die Bewerbung und die Webapp (dieser Teil braucht PostgreSQL) |
 | `npm run angriffstest` | probiert bekannte Angriffe auf dem eigenen Rechner aus |
 | `npm run klicktest` | prüft die Seite im Browser, auch auf Barrierefreiheit (braucht Playwright) |

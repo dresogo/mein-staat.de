@@ -1,6 +1,7 @@
 // Anträge und Anmeldungen, die immer gleich laufen: stellen, prüfen, vielleicht bezahlen, erledigen. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
 // Gebühren, Fristen und Termine von Musterstadt sind erfunden.
 import { ICH, type Seite } from './anfrage.ts';
+import { BETRIEB } from './betrieb.ts';
 import { alsDatum, datum, euro, istFeiertag, plusTage, tagText } from './zuschuss.ts';
 
 export type LeistungId = 'parken' | 'sperrmuell' | 'hundan' | 'hundab' | 'urkunde' | 'fund' | 'anspruch';
@@ -206,7 +207,7 @@ export function tu(a: Auftrag, seite: Seite, wer: string, t: Tat, heute: string)
     case 'antworten': ich('rueckfrage'); merke('Antwort', text()); n.anlagen = [...new Set([...a.anlagen, ...t.anlagen.filter((x) => l.unterlagen.includes(x))])]; n.stand = 'eingereicht'; break;
     case 'ablehnen': amt('eingereicht'); merke('Abgelehnt', text()); n.stand = 'abgelehnt'; n.bescheidAm = heute; break;
     case 'annehmen': amt('eingereicht'); n.stand = l.nachJa === 'zahlung' && !a.gebuehr ? l.nachZahlung! : l.nachJa; n.bescheidAm = heute; merke(ANGENOMMEN[a.leistung]); break;
-    case 'zahlen': ich('zahlung'); n.stand = l.nachZahlung!; merke('Bezahlt', `${euro(a.gebuehr)}, im Beispiel nachgestellt`); break;
+    case 'zahlen': ich('zahlung'); n.stand = l.nachZahlung!; merke('Bezahlt', `${euro(a.gebuehr)}, ${!BETRIEB.echt ? 'im Beispiel nachgestellt' : BETRIEB.dienste.zahlung === 'test' ? 'vom nachgestellten Bezahldienst bestätigt' : 'vom Bezahldienst bestätigt'}`); break;
     case 'erledigen': amt('arbeit'); n.stand = 'fertig'; merke(a.leistung === 'urkunde' ? 'Verschickt' : 'Abgeholt'); break;
     case 'zurueckziehen': ich('eingereicht', 'rueckfrage'); n.stand = 'zurueckgezogen'; merke('Zurückgezogen'); break;
   }
@@ -239,7 +240,7 @@ export function pruefpunkte(a: Auftrag, alle: Auftrag[], funde: Fund[], heute: s
     }
     case 'sperrmuell': { const passt = !/reifen|farbe|lack|bauschutt|k(ü|ue)hlschrank|waschmaschine|fernseher|asbest|batterie/i.test(a.angaben['was']!); return [{ ok: passt, text: passt ? 'Keine Hinweise auf Reifen, Farben, Bauschutt oder Elektrogeräte' : 'Darunter ist vielleicht etwas, das nicht zum Sperrmüll gehört' }]; }
     case 'hundan': { const zeitig = Date.parse(a.verlauf[0]!.am) - Date.parse(a.angaben['seit']!) <= 28 * 864e5; return [{ ok: zeitig, text: zeitig ? 'Innerhalb von vier Wochen angemeldet' : 'Später als vier Wochen angemeldet' }]; }
-    case 'urkunde': { const fremd = a.angaben['bezug'] === BEZUG[4]; return [{ ok: !fremd, text: fremd ? 'Die Urkunde betrifft jemand anderen, prüfen Sie das rechtliche Interesse' : `Anspruchsberechtigt nach eigener Angabe: ${a.angaben['bezug']}` }, ...(fremd ? [beleg('Nachweis über Ihr rechtliches Interesse')] : []), { ok: true, text: 'Name und Geburtstag kamen aus dem Online-Ausweis (nachgestellt)' }]; }
+    case 'urkunde': { const fremd = a.angaben['bezug'] === BEZUG[4]; return [{ ok: !fremd, text: fremd ? 'Die Urkunde betrifft jemand anderen, prüfen Sie das rechtliche Interesse' : `Anspruchsberechtigt nach eigener Angabe: ${a.angaben['bezug']}` }, ...(fremd ? [beleg('Nachweis über Ihr rechtliches Interesse')] : []), { ok: true, text: `Name und Geburtstag kamen aus dem Online-Ausweis${BETRIEB.echt && BETRIEB.dienste.ausweis === 'echt' ? '' : ' (nachgestellt)'}` }]; }
     case 'anspruch': { const f = funde.find((x) => x.id === a.fund); return [{ ok: f?.stand === 'da', text: f?.stand === 'da' ? 'Die Sache liegt im Fundbüro' : 'Die Sache ist schon vergeben' }]; }
     default: return [];
   }

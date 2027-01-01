@@ -1,5 +1,6 @@
 // Fragen ans Amt mit Terminvergabe. Ohne Oberfläche, damit sich die Regeln einzeln testen lassen.
 import { alsDatum, istFeiertag, plusTage } from './zuschuss.ts';
+import { BETRIEB } from './betrieb.ts';
 import { freieTage, standardZeiten, type Belegt, type Zeiten } from './termine.ts';
 
 export const THEMEN = ['Ausweis und Pass', 'Umzug', 'Führungszeugnis', 'Urkunden', 'Gewerbe', 'Müll und Gebühren', 'Hundesteuer', 'Verein und Veranstaltung', 'Etwas anderes'];
@@ -32,7 +33,7 @@ export interface Anfrage {
   video?: Video; // nur bei einem Termin per Video
 }
 
-/** Nur diese vorbereiteten Dateien lassen sich anhängen, echte Dateien nimmt das Beispiel nicht an. */
+/** Nur diese vorbereiteten Dateien lassen sich anhängen, echte Dateien nimmt nur die Webapp an. */
 export const DATEIEN: Record<Seite, string[]> = {
   buerger: ['Bestätigung des Vermieters.pdf', 'Gebührenbescheid.pdf'],
   kommune: ['Merkblatt Umzug.pdf', 'Vordruck Vollmacht.pdf'],
@@ -96,7 +97,7 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
   const pruefe = (geht: boolean) => { if (!geht) throw new Error(`Schritt "${s.art}" ist jetzt nicht möglich.`); };
   const nur = (wer: Seite, geht: boolean) => pruefe(seite === wer && geht);
   const sende = (text: string, dateien: string[] = []) => {
-    pruefe(!!text.trim() && dateien.every((d) => DATEIEN[seite].includes(d)) && new Set(dateien).size === dateien.length);
+    pruefe(!!text.trim() && dateien.every((d) => BETRIEB.echt || DATEIEN[seite].includes(d)) && new Set(dateien).size === dateien.length);
     n.nachrichten.push({ von: seite, text, am: heute, dateien });
   };
   switch (s.art) {
@@ -135,7 +136,7 @@ export function anfrageSchritt(a: Anfrage, seite: Seite, s: Schritt, heute: stri
 
 export function neueAnfrage(thema: string, text: string, dateien: string[], alle: Anfrage[], heute: string, wer = ICH): Anfrage {
   const nr = Math.max(0, ...alle.map((x) => Number(x.id.split('-')[1]))) + 1;
-  return { id: `fr-${String(nr).padStart(3, '0')}`, wer, thema, status: 'offen', angebot: [], videoMoeglich: false, notizen: [], nachrichten: [{ von: 'buerger', text, am: heute, dateien: dateien.filter((d) => DATEIEN.buerger.includes(d)) }] };
+  return { id: `fr-${String(nr).padStart(3, '0')}`, wer, thema, status: 'offen', angebot: [], videoMoeglich: false, notizen: [], nachrichten: [{ von: 'buerger', text, am: heute, dateien: dateien.filter((d) => BETRIEB.echt || DATEIEN.buerger.includes(d)) }] };
 }
 
 export function beispielAnfragen(heute: string): Anfrage[] {

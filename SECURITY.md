@@ -13,7 +13,9 @@ Bitte melde Sicherheitslücken **nicht als öffentliches Issue**, sondern per E-
 - In die Webapp kommen nur erfundene Daten, bis eine unabhängige Firma sie geprüft hat.
 - Fremder Text kommt nur über `html` und `setze` aus `beispiel/src/html.ts` in die Seite.
 - Datenbankabfragen nur mit Platzhaltern, nie aus Text zusammengesetzt.
-- Der Server ruft keine Adressen auf, die jemand eingegeben hat.
+- Der Server ruft keine Adressen auf, die jemand eingegeben hat. Angeschlossene Dienste stehen in den Einstellungen und werden nur über `webapp/holen.ts` aufgerufen.
+- Was ein Browser von BundID, Bezahldienst oder Videodienst mitbringt, zählt erst, wenn die Unterschrift stimmt oder der Server selbst nachgefragt hat.
+- Angeschlossene Dienste erfahren nur, was sie brauchen. Der Bezahldienst bekommt Betrag und Aktenzeichen, der Videodienst nichts über den Vorgang.
 - Anhänge werden nach Inhalt geprüft, auf Schadcode untersucht, unter eigenem Namen abgelegt und nur zum Herunterladen angeboten.
 - Keine Passwörter, Codes, Nachrichten oder Adressen in Protokolle schreiben.
 - Jede geschlossene Lücke bekommt einen Test, der ohne die Korrektur scheitert.

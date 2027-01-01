@@ -4,7 +4,7 @@
 // Andere Adressen lehnt das Programm ab. Fremde Seiten ohne Erlaubnis zu prüfen kann strafbar sein.
 import { execFile } from 'node:child_process';
 import { resolveCaa, resolveNs, resolveTxt } from 'node:dns/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { connect as offen, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { connect as verschluesselt, type TLSSocket } from 'node:tls';
@@ -190,11 +190,11 @@ let webapp: Promise<string> | undefined;
 const imWebapptest = (nr: number, was: string): (typeof pruefungen)[number] => [nr, `Webapp: ${was}`, async () => {
   const nein = nur('hier'); if (nein) return nein;
   if (hindernis) return { nichtGeprueft: hindernis };
-  webapp ??= new Promise((ok) => { execFile(process.execPath, ['--test', '--test-reporter=tap', 'test/webapp.test.ts', 'test/webapp-anmeldung.test.ts'], { cwd: wurzel, timeout: 180_000, maxBuffer: 1e7 }, (_, aus) => ok(aus)); });
+  webapp ??= new Promise((ok) => { execFile(process.execPath, ['--test', '--test-reporter=tap', ...readdirSync(join(wurzel, 'test')).filter((d) => /^webapp.*\.test\.ts$/.test(d)).map((d) => `test/${d}`)], { cwd: wurzel, timeout: 400_000, maxBuffer: 1e7 }, (_, aus) => ok(aus)); });
   const zeilen = (await webapp).split('\n').filter((z) => new RegExp(`^ *(not )?ok .*\\[${nr}\\]`).test(z));
   return zeilen.length ? zeilen.filter((z) => /^ *not ok/.test(z)).map((z) => z.replace(/^.*? - /, 'Durchgefallen: ')) : ['Dafür lief keine Prüfung.'];
 }];
-for (const [nr, was] of [[19, 'Fremde Vorgänge öffnen'], [20, 'Sich mehr Rechte verschaffen'], [22, 'Gestohlene Passwörter und Sitzungen'], [24, 'Datenbank über Eingaben auslesen'], [26, 'Termine wegschnappen'], [27, 'Abstimmung manipulieren'], [30, 'Vorgänge ohne Grund lesen'], [31, 'Durchprobieren ohne Alarm'], [33, 'Gemeinsam genutztes Gerät']] as const) pruefungen.push(imWebapptest(nr, was));
+for (const [nr, was] of [[19, 'Fremde Vorgänge öffnen'], [20, 'Sich mehr Rechte verschaffen'], [21, 'Ausweis und BundID umgehen'], [22, 'Gestohlene Passwörter und Sitzungen'], [23, 'Schadcode in Anhängen'], [24, 'Datenbank über Eingaben auslesen'], [25, 'Den Server fremde Adressen aufrufen lassen'], [26, 'Termine wegschnappen'], [27, 'Abstimmung manipulieren'], [28, 'Sicherungen lesen oder verfälschen'], [30, 'Vorgänge ohne Grund lesen'], [31, 'Durchprobieren ohne Alarm'], [33, 'Gemeinsam genutztes Gerät']] as const) pruefungen.push(imWebapptest(nr, was));
 
 /** Ohne diese Gegenprobe sähe ein gestörter Namensdienst aus wie ein fehlender Eintrag. */
 const dnsGeht = (): Promise<boolean> => resolveNs(seite.betreiber.email.split('@')[1]!).then((n) => n.length > 0, () => false);

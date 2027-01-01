@@ -13,6 +13,7 @@
     "ansehen": "node bauen.ts && node ansehen.ts",
     "start": "node start.ts",
     "webapp": "node webapp/start.ts",
+    "webapp-wiederherstellen": "node webapp/wiederherstellen.ts",
     "test": "tsc && node --test test/*.test.ts",
     "angriffstest": "node bauen.ts && node test/angriffe.ts",
     "klicktest": "node bauen.ts && node test/klick.cjs",
@@ -25,6 +26,7 @@
   },
   "dependencies": {
     "@kern-ux/native": "2.10.1",
+    "@node-saml/node-saml": "5.2.0",
     "nodemailer": "11.4.1",
     "postgres": "4.3.0"
   }
