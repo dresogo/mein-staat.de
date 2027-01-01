@@ -6,7 +6,7 @@ Der Weg nur mit FTP ist seit dem 1. Januar 2027 in Betrieb. **Der vollständige 
 
 ## Nur mit FTP, ohne Formulare
 
-Ohne Node.js laufen Startseite, Beispielkonten, Impressum und Datenschutz. An der Stelle von Bewerbung, Kritik und Vorschlägen stehen Hinweisseiten mit der E-Mail-Adresse.
+Ohne Node.js laufen Startseite, Beispielkonten, Impressum und Datenschutz. Bewerben geht per E-Mail mit einer Vorlage. An der Stelle von Kritik und Vorschlägen stehen Hinweisseiten mit der E-Mail-Adresse.
 
 1. In der konsoleH Adresse, Postfach, HTTPS und Löschfrist einrichten, siehe unten Schritte 1 bis 4. Für die Adresse reicht hier auch eine Subdomain. Die Frist in `seite.config.ts` (30 Tage) muss zur Einstellung passen.
 2. `npm ci` und `npm run ftp` ausführen.
@@ -20,8 +20,8 @@ Ohne Node.js laufen Startseite, Beispielkonten, Impressum und Datenschutz. An de
 4. **Löschfrist für Protokolle setzen:** Hetzner speichert anonymisierte Zugriffsprotokolle beim Webhosting ohne Einstellung unbegrenzt, nicht anonymisierte löscht es nach sieben Tagen. Eine Frist lässt sich über die [Bereinigungsregeln](https://docs.hetzner.com/de/managed/administration-on-konsoleh/storage-cleanup) festlegen.
 5. **Vertrag zur Auftragsverarbeitung abschließen:** Das geht online im [Kundenaccount](https://accounts.hetzner.com/account/dpa).
 6. **Angaben eintragen:** In `seite.config.ts` Betreiber, Serverstandort und Löschfristen ausfüllen. Die Anschrift darf vorerst leer bleiben. Das Impressum ist dann unvollständig und kann abgemahnt werden, die Seite ist so lange für Suchmaschinen gesperrt. Webhosting betreibt Hetzner [laut eigener Angabe](https://docs.hetzner.com/de/general/company-and-policy/data-protection-at-hetzner/) in Nürnberg.
-7. **Bauen und hochladen:** `npm ci` und `npm run veroeffentlichen` ausführen. Dann `dist/`, `webseite/`, alle `.ts`-Dateien aus dem Hauptordner, `package.json` und `package-lock.json` per SFTP in einen Ordner `mein-staat` im Home-Verzeichnis laden, nicht in `public_html`. Dort per SSH `NODEVERSION=24 npm ci --omit=dev --ignore-scripts` ausführen.
-8. **Node.js einschalten:** In der konsoleH unter `Node.js` als Arbeitsverzeichnis `mein-staat`, als Skriptpfad `start.ts` und Version 24 eintragen. Ist die Version älter als 24.24.0, startet die Seite nicht: Darunter hat Node.js bekannte Lücken. Dann Hetzner nach einer neueren fragen oder einen eigenen Server nehmen. Dazu diese Umgebungsvariablen:
+7. **Bauen und hochladen:** `npm ci` und `npm run serverpaket` ausführen. Den Ordner `server/mein-staat` per SFTP ins Home-Verzeichnis laden, also neben `public_html`, nicht hinein. SSH ist nicht nötig, das Mailprogramm `nodemailer` liegt bei.
+8. **Node.js einschalten:** In der konsoleH die Domain auswählen und unter `Node.js` als Arbeitsverzeichnis `mein-staat`, als Skriptpfad `start.ts` und Version 24 eintragen. Solange Node.js an ist, liefert Hetzner die Dateien aus `public_html` für diese Domain nicht aus. Schaltet man es ab, ist die FTP-Fassung wieder da. Ist die Version älter als 24.24.0, startet die Seite nicht: Darunter hat Node.js bekannte Lücken. Dann Hetzner nach einer neueren fragen oder einen eigenen Server nehmen. Dazu diese Umgebungsvariablen:
 
 | Variable | Inhalt |
 | --- | --- |

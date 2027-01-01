@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { bauen, fehlendeAngaben, verhindertVeroeffentlichung } from '../bauen.ts
 import { EINTRAEGE } from '../beispiel/src/wegweiser.ts';
 import { ROLLEN } from '../beispiel/src/konten.ts';
 import { ftpPaket } from '../ftp.ts';
+import { serverPaket } from '../serverpaket.ts';
 import { seite, type Seite } from '../seite.config.ts';
 import { IMMER } from '../server.ts';
 
@@ -103,10 +105,30 @@ test('das Paket für FTP kommt ohne Node.js aus und behält die Sicherheitsangab
   ftpPaket(z, voll);
   const htaccess = readFileSync(join(z, '.htaccess'), 'utf8');
   for (const [name, wert] of Object.entries(IMMER)) assert.ok(htaccess.includes(`Header always set ${name} "${wert}"`), name);
+  assert.match(readFileSync(join(z, 'bewerbung.html'), 'utf8'), /mailto:kim@beispiel\.test\?subject=Bewerbung%20zur%20Mitarbeit&#38;body=/);
+  assert.match(readFileSync(join(z, 'datenschutz.html'), 'utf8'), /Zurzeit bewerben Sie sich per E-Mail/);
   for (const datei of ['bewerbung.html', 'kritik.html', 'vorschlag.html']) assert.match(readFileSync(join(z, datei), 'utf8'), /mailto:kim@beispiel\.test/);
   for (const datei of seiten(z)) {
     const html = readFileSync(join(z, datei), 'utf8');
     assert.doesNotMatch(html, /<form[^>]*action=|<script(?![^>]*src=)/, datei);
     for (const [, ziel = ''] of html.matchAll(/(?:href|src)="([^"#]+)/g)) if (!/^(https:|mailto:)/.test(ziel)) assert.ok(existsSync(join(z, ziel)), `${datei}: ${ziel}`);
   }
+});
+
+test('das Serverpaket startet ohne Installation und zeigt das Bewerbungsformular', async () => {
+  const z = join(mkdtempSync(join(tmpdir(), 'server-')), 'mein-staat');
+  serverPaket(z);
+  const port = 20_000 + (process.pid % 20_000);
+  const kind = spawn(process.execPath, ['start.ts'], { cwd: z, env: { PATH: process.env['PATH'], SystemRoot: process.env['SystemRoot'], PORT: String(port), HOST: '127.0.0.1', MAIL_PASSWORT: 'nur-ein-test' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await Promise.race([
+      new Promise<void>((fertig) => { kind.stdout.on('data', (d: Buffer) => { if (String(d).includes('läuft')) fertig(); }); }),
+      new Promise((_, fehler) => { kind.on('exit', (c) => { fehler(new Error(`beendet mit ${c}`)); }); }),
+    ]);
+    const seite = await fetch(`http://127.0.0.1:${port}/bewerbung`);
+    assert.equal(seite.status, 200);
+    assert.match(await seite.text(), /<form[^>]*method="post"/);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/post.ts`)).status, 404);
+  } finally { kind.kill(); }
 });
