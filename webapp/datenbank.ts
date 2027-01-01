@@ -23,7 +23,7 @@ export async function oeffne(z: Zugang, fuelle?: (sql: Tx) => Promise<void>): Pr
       const [{ befehl } = { befehl: '' }] = await verwaltung<{ befehl: string }[]>`select format('create role %I login password %L nosuperuser nocreatedb nocreaterole nobypassrls connection limit 10', ${r}::text, ${z[r]}::text) as befehl`;
       await verwaltung.unsafe(befehl);
     }
-    if (!(await verwaltung`select from pg_database where datname = 'mein_staat'`).length) { await verwaltung`create database mein_staat`; await verwaltung`revoke all on database mein_staat from public`; await verwaltung`grant connect on database mein_staat to tor, app`; }
+    if (!(await verwaltung`select from pg_database where datname = 'mein_staat'`).length) { await verwaltung`create database mein_staat encoding 'UTF8' locale 'C' template template0`; await verwaltung`revoke all on database mein_staat from public`; await verwaltung`grant connect on database mein_staat to tor, app`; }
   } finally { await verwaltung.end(); }
 
   const besitzer = verbinde(z, 'besitzer', 'mein_staat', 1);
