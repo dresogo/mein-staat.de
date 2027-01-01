@@ -6,7 +6,7 @@ import { siehtAuftrag, type Konto } from './konten.ts';
 import { LEISTUNGEN, URKUNDEN, ergebnis, gesperrt, istLeistung, laeuft, pruefpunkte, type Auftrag, type Frage, type Fund, type LeistungId } from './leistung.ts';
 import { ausweisBox, ausweisDaten, bestaetigt } from './ausweis.ts';
 import { auswahl } from './meldungen.ts';
-import { fehlerliste, feld, gruppe, hinweis, knopf, kopf, kurz, link, nichtGefunden, paar, stationen, unterlagen, wechsel, zeichen, type Zeile, type Zustand } from './seiten.ts';
+import { belege, dateiHinweis, fehlerliste, feld, gruppe, hinweis, knopf, kopf, kurz, link, nichtGefunden, paar, stationen, unterlagen, wechsel, zeichen, type Zeile, type Zustand } from './seiten.ts';
 
 const STAND: Record<Auftrag['stand'], [string, string]> = {
   eingereicht: ['Wird geprüft', 'info'], rueckfrage: ['Rückfrage offen', 'warning'], zahlung: ['Zahlung offen', 'warning'], arbeit: ['In Arbeit', 'info'],
@@ -53,7 +53,7 @@ export function antragNeu(z: Zustand, wo: string, f: Fehler[], heute: string): H
     ${fund && html`<dl class="kern-description-list">${paar('Sache', fund.was)}${paar('Gefunden', `${datum(fund.am)}, ${fund.ort}`)}</dl>`}
     ${l.ausweis && hinweis('success', 'Mit dem Ausweis bestätigt', html`${ausweisDaten(z, id)}<p class="kern-body">Die Bestätigung gilt nur für diesen Antrag.</p>`)}
     ${fehlerliste(f)}<form id="leistung" novalidate class="formular">${l.fragen.map((q) => frage(z, f, id, q, heute))}
-      ${l.unterlagen.length > 0 && html`<fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Unterlagen</legend><div class="kern-fieldset__body"><p class="kern-body">Hier hängen Sie nur Beispieldateien an. Fehlt etwas, fragt das Amt nach.</p>${unterlagen(z, `antrag-${id}`, l.unterlagen)}</div></fieldset>`}
+      ${l.unterlagen.length > 0 && html`<fieldset class="kern-fieldset"><legend class="kern-label kern-label--large">Unterlagen</legend><div class="kern-fieldset__body"><p class="kern-body">${dateiHinweis()}</p>${unterlagen(z, `antrag-${id}`, l.unterlagen)}</div></fieldset>`}
       ${l.neben && html`<p class="neben">${l.neben}</p>`}
       ${l.gebuehrText && html`<p class="kern-body"><b>${id === 'hundan' ? 'Steuer' : 'Gebühr'}: ${l.gebuehrText}.</b> Sie zahlen erst nach der Prüfung.</p>`}
       <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">${l.absenden}</span></button></form></div>`;
@@ -76,10 +76,10 @@ function weg(a: Auftrag): Html | false {
   const jetzt = a.stand === 'fertig' ? schritte.length : schritte.findIndex(([s]) => s === (a.stand === 'rueckfrage' || a.stand === 'eingereicht' ? 'pruefung' : a.stand));
   return stationen(schritte.map(([, name]) => name), jetzt, 'Stand des Vorgangs');
 }
-function angaben(a: Auftrag, amt: boolean): Html {
+function angaben(z: Zustand, a: Auftrag, amt: boolean): Html {
   const l = LEISTUNGEN[a.leistung];
   const wert = (q: Frage) => { const w = a.angaben[q.id]!; return q.art === 'datum' || (a.leistung === 'sperrmuell' && q.id === 'tag') ? datum(w) : w; };
-  return html`<section><h2 class="kern-heading-medium">Angaben</h2><dl class="kern-description-list">${amt && a.leistung !== 'sperrmuell' && paar('Von', a.wer)}${l.fragen.filter((q) => a.angaben[q.id]).map((q) => paar(q.kurz, wert(q)))}${l.unterlagen.length > 0 && paar('Unterlagen', a.anlagen.join(', ') || 'keine')}${a.gebuehr > 0 && paar(a.leistung === 'hundan' ? 'Steuer bis Jahresende' : 'Gebühr', euro(a.gebuehr))}</dl></section>`;
+  return html`<section><h2 class="kern-heading-medium">Angaben</h2><dl class="kern-description-list">${amt && a.leistung !== 'sperrmuell' && paar('Von', a.wer)}${l.fragen.filter((q) => a.angaben[q.id]).map((q) => paar(q.kurz, wert(q)))}${l.unterlagen.length > 0 && paar('Unterlagen', belege(z, a.id, a.anlagen))}${a.gebuehr > 0 && paar(a.leistung === 'hundan' ? 'Steuer bis Jahresende' : 'Gebühr', euro(a.gebuehr))}</dl></section>`;
 }
 function bescheid(a: Auftrag, amt: boolean): Html {
   const e = ergebnis(a);
@@ -96,7 +96,7 @@ export function auftrag(z: Zustand, a: Auftrag, k: Konto, f: Fehler[], heute: st
   const amt = k.seite === 'kommune';
   const papier = a.bescheidAm && html`<section><h2 class="kern-heading-medium">${amt ? 'Das hat die Person bekommen' : 'Schreiben vom Amt'}</h2>${bescheid(a, amt)}</section>`;
   return html`<p><a class="kern-link" href="#vorgaenge">Zurück zu den Vorgängen</a></p>${kopf(LEISTUNGEN[a.leistung].name, html`${amt ? werFuersAmt(a) : LEISTUNGEN[a.leistung].stelle}, Aktenzeichen ${a.id.toUpperCase()}`, auftragMarke(a))}${weg(a)}
-    <div class="schmal">${amt ? [angaben(a, true), fuersAmt(z, a, f, heute), papier] : [fuerMich(z, a, f), papier, angaben(a, false)]}${verlauf(a, k.seite)}</div>`;
+    <div class="schmal">${amt ? [angaben(z, a, true), fuersAmt(z, a, f, heute), papier] : [fuerMich(z, a, f), papier, angaben(z, a, false)]}${verlauf(a, k.seite)}</div>`;
 }
 
 function fuerMich(z: Zustand, a: Auftrag, f: Fehler[]): Html {

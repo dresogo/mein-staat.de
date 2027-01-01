@@ -24,7 +24,7 @@ async function anmelden(kennung: string): Promise<void> {
   const a = await fetch(`${adresse}/anmelden`, { method: 'POST', redirect: 'manual', headers: { origin: adresse, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ kennung, passwort }).toString() });
   const keks = a.headers.get('set-cookie')?.split(';')[0];
   assert.ok(keks, `keine Anmeldung: ${a.status}`);
-  const antwort = await fetch(`${adresse}/app`, { method: 'POST', headers: { origin: adresse, cookie: keks, 'content-type': 'application/json' }, body: JSON.stringify({ wo: 'start', fuer: 'ich', felder: {}, anlagen: [], sichtbar: true }) });
+  const antwort = await fetch(`${adresse}/app`, { method: 'POST', headers: { origin: adresse, cookie: keks, 'content-type': 'application/json' }, body: JSON.stringify({ wo: 'start', fuer: 'ich', felder: {}, sichtbar: true }) });
   assert.equal(antwort.status, 200, await antwort.clone().text());
   assert.match(await antwort.text(), /Mina/);
 }

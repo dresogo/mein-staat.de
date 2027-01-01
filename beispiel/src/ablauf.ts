@@ -12,7 +12,7 @@ import { beende, neueBefragung, pruefeBefragung, stimmeAb, type Entwurf as Frage
 import { feldId, leseAntrag, vorwahl } from './leistungen.ts';
 import { bestaetigt, istZweck } from './ausweis.ts';
 import { TAGE, UHRZEITEN, neuerTermin } from './termine.ts';
-import { rolleImAntrag, siehtAnfrage, siehtAntrag, siehtAuftrag, siehtMeldung } from './konten.ts';
+import { BETRIEB, rolleImAntrag, siehtAnfrage, siehtAntrag, siehtAuftrag, siehtMeldung } from './konten.ts';
 import { angehaengt, belegt, kontoVon, type Zustand } from './seiten.ts';
 
 /** Wer gerade wo handelt. `name` steht im Verlauf, `z` enthält nur, was dieses Konto laden durfte. */
@@ -374,10 +374,11 @@ export function tue(l: Lauf, e: Eingang): Antwort | undefined {
     case 'termin': return terminBuchen(l, w);
     case 'suchezu': leere(l.z, 'suchwort', 'gesucht'); return {};
     case 'ausblenden': l.z.ausgeblendet = [...new Set([...l.z.ausgeblendet, w])]; return { melde: 'Vorschlag ausgeblendet' };
-    case 'anlage': l.z.anlagen = l.z.anlagen.includes(w) ? l.z.anlagen.filter((x) => x !== w) : [...l.z.anlagen, w]; return { still: true };
+    case 'anlage': if (BETRIEB.echt) return; l.z.anlagen = l.z.anlagen.includes(w) ? l.z.anlagen.filter((x) => x !== w) : [...l.z.anlagen, w]; return { still: true };
     case 'beispiel':
       if (l.seite !== 'buerger') return;
       Object.assign(l.z.felder, { zweck: 'Trikots für die Mädchenmannschaft', beschreibung: 'Unsere neue Mädchenmannschaft mit 22 Spielerinnen startet bald in den Ligabetrieb. Wir schaffen einen Satz Trikots und Trainingsmaterial an.', beginn: plusTage(l.heute, 45), ende: plusTage(l.heute, 75), kosten: '3.200,00', betrag: '1.600,00' });
+      if (BETRIEB.echt) return { melde: 'Ausgefüllt, die Unterlagen hängen Sie selbst an' };
       l.z.anlagen = [...l.z.anlagen.filter((x) => !x.startsWith('neu:')), 'neu:Vereinssatzung', 'neu:Kostenplan']; return { melde: 'Ausgefüllt, ein Dokument fehlt absichtlich' };
     default: return;
   }

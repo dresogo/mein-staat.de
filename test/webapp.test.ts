@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { ROLLEN, type Amtsrolle } from '../beispiel/src/konten.ts';
 import { als } from '../webapp/datenbank.ts';
-import { NICHT_GEFUNDEN, aufbau, hindernis, type Aufbau } from './webapp-hilfe.ts';
+import { ANLAGEN } from '../beispiel/src/zuschuss.ts';
+import { NICHT_GEFUNDEN, PDF, aufbau, hindernis, type Aufbau } from './webapp-hilfe.ts';
 
 describe('Webapp mit Datenbank', { skip: hindernis ?? false }, () => {
   let a: Aufbau;
@@ -54,7 +55,8 @@ describe('Webapp mit Datenbank', { skip: hindernis ?? false }, () => {
   it('nimmt fremde Vereine nicht an [20]', async () => {
     const mina = await a.browser('mina');
     const antrag = { zweck: 'Fest', beschreibung: 'x', beginn: '2099-06-01', ende: '2099-06-02', kosten: '100', betrag: '50' };
-    const r = await mina.app('neu', { formular: 'antrag' }, antrag, { fuer: 'verein', anlagen: ['neu:Vereinssatzung', 'neu:Freistellungsbescheid des Finanzamts', 'neu:Kostenplan'] });
+    const r = await mina.app('neu', { formular: 'antrag' }, antrag, { fuer: 'verein' });
+    assert.equal((await mina.haenge('neu', 'Kostenplan', 'x.pdf', PDF, 'verein')).status, 403);
     assert.equal(r.fuer, 'ich'); assert.equal(r.gehe, undefined);
     assert.ok((await mina.app('als-verein/vf-011')).inhalt.includes(NICHT_GEFUNDEN));
     const kim = await a.browser('kim');
@@ -116,7 +118,9 @@ describe('Webapp mit Datenbank', { skip: hindernis ?? false }, () => {
     const kim = await a.browser('kim');
     const v = { fuer: 'verein' };
     const voll = { zweck: 'Bälle für die Jugend', beschreibung: 'Zehn neue Bälle für das Training.', beginn: '2099-06-01', ende: '2099-06-20', kosten: '400,00', betrag: '200,00' };
-    const id = (await kim.app('neu', { formular: 'antrag' }, voll, { ...v, anlagen: ['neu:Vereinssatzung', 'neu:Freistellungsbescheid des Finanzamts', 'neu:Kostenplan'] })).gehe!;
+    for (const art of ANLAGEN) assert.equal((await kim.haenge('neu', art, `${art}.pdf`, PDF, 'verein')).status, 204);
+    const id = (await kim.app('neu', { formular: 'antrag' }, voll, v)).gehe!;
+    assert.deepEqual((await a.besitzer`select art from anhaenge where vorgang = ${id} order by id`).map((x) => x['art']), ANLAGEN);
     const [amt, leitung, kasse] = await Promise.all(['foerderung', 'leitung', 'kasse'].map((k) => a.browser(k)));
     assert.ok((await kasse!.app(id)).inhalt.includes(NICHT_GEFUNDEN)); // erst nach der Freigabe
     assert.ok((await amt!.app(id, { was: 'vorschlagen' }, { art: 'bewilligen', bewilligt: '200,00', begruendung: 'Passt.' })).melde);
@@ -184,7 +188,7 @@ describe('Webapp mit Datenbank', { skip: hindernis ?? false }, () => {
       const b = await a.browser(kennung);
       for (const [wo, formular] of ziele) {
         for (const extra of [{}, { thema: 'Umzug', 'm-art': 'licht' }] as Record<string, string>[]) {
-          const r = await b.app(wo, formular ? { formular, was: boese, wert: boese, tage: ['1 or 1=1'], uhr: ["'"] } : { was: 'notieren' }, { ...felder, ...extra }, { fuer: 'verein', anlagen: [boese.slice(0, 100)] });
+          const r = await b.app(wo, formular ? { formular, was: boese, wert: boese, tage: ['1 or 1=1'], uhr: ["'"] } : { was: 'notieren' }, { ...felder, ...extra }, { fuer: 'verein' });
           assert.ok(!(r.inhalt + r.menue + r.schalter).includes('<script>alert'), `${kennung} ${wo}`);
         }
       }

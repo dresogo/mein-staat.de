@@ -22,16 +22,17 @@ export const IMMER = {
 const HOECHSTENS = 40_000; // Bytes je Anfrage
 export const ANFRAGEN = { je: 15 * 60_000, formular: 60, merken: 10_000 }; // abgeschickte Formulare je Anschluss
 
-/** Liest den Text einer Anfrage und bricht ab, sobald er zu lang wird. */
-export async function rumpf(anfrage: IncomingMessage, hoechstens: number): Promise<string | undefined> {
+/** Liest den Inhalt einer Anfrage und bricht ab, sobald er zu lang wird. */
+export async function bytes(anfrage: IncomingMessage, hoechstens: number): Promise<Buffer | undefined> {
   const teile: Buffer[] = [];
   let laenge = 0;
   for await (const t of anfrage as AsyncIterable<Buffer>) {
     if ((laenge += t.length) > hoechstens) return undefined;
     teile.push(t);
   }
-  return Buffer.concat(teile).toString('utf8');
+  return Buffer.concat(teile);
 }
+export const rumpf = async (anfrage: IncomingMessage, hoechstens: number): Promise<string | undefined> => (await bytes(anfrage, hoechstens))?.toString('utf8');
 
 // Hinter einem Proxy auf demselben Rechner steht die echte Adresse am Ende von X-Forwarded-For.
 // Alles davor kann der Absender selbst hineinschreiben.

@@ -42,11 +42,11 @@ export async function oeffne(z: Zugang, fuelle?: (sql: Tx) => Promise<void>): Pr
 }
 
 /** Für wen die Datenbank Zeilen herausgibt. Gilt nur bis zum Ende der Transaktion. */
-export interface Kontext { inhaber: string[]; rolle?: Amtsrolle }
+export interface Kontext { inhaber: string[]; rolle?: Amtsrolle; konto?: number }
 /** `schreibt`: Änderungen laufen nacheinander. So kann niemand denselben Termin doppelt buchen oder einen veralteten Stand überschreiben. */
 // ponytail: eine Sperre für die ganze Kommune, je Vorgang sperren, wenn Änderungen spürbar warten.
-export const als = <T>(app: Sql, k: Kontext, schreibt: boolean, tun: (sql: Tx) => Promise<T>): Promise<T> => app.begin(schreibt ? 'read write' : 'read only', async (sql) => {
-  await sql`select set_config('app.inhaber', ${k.inhaber.join(',')}, true), set_config('app.rolle', ${k.rolle ?? ''}, true)`;
-  if (schreibt) await sql`select pg_advisory_xact_lock(1)`;
+export const als = <T>(app: Sql, k: Kontext, schreibt: boolean | 'ohneSperre', tun: (sql: Tx) => Promise<T>): Promise<T> => app.begin(schreibt ? 'read write' : 'read only', async (sql) => {
+  await sql`select set_config('app.inhaber', ${k.inhaber.join(',')}, true), set_config('app.rolle', ${k.rolle ?? ''}, true), set_config('app.konto', ${String(k.konto ?? '')}, true)`;
+  if (schreibt === true) await sql`select pg_advisory_xact_lock(1)`;
   return tun(sql);
 }) as Promise<T>;

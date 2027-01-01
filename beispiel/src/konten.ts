@@ -2,6 +2,7 @@
 // Im Beispiel läuft das im Browser und schützt nichts. Ein echter Server muss dasselbe bei jedem Aufruf prüfen.
 import { EIGENER_VEREIN, NAMEN, type Antrag, type Rolle, type Status } from './zuschuss.ts';
 import { BUERO_PERSON, ICH, type Anfrage, type Seite } from './anfrage.ts';
+export { BETRIEB } from './betrieb.ts';
 import type { Mangel, Stelle } from './mangel.ts';
 import { LEISTUNGEN, type Auftrag, type Leistungsamt } from './leistung.ts';
 
@@ -13,8 +14,6 @@ export type Konto = { seite: 'buerger'; fuer: Fuer; wer?: string } | { seite: 'k
 /** Wem ein Vorgang gehört. Der Verein ist nicht dasselbe wie die Person, die für ihn handelt. */
 export const INHABER: Record<Fuer, string> = { ich: ICH, verein: EIGENER_VEREIN };
 export const kontoArt = (rolle?: Amtsrolle): Seite => (rolle ? 'kommune' : 'buerger');
-/** `echt` setzt nur der Server in webapp/. Dann gibt es keine Knöpfe, die ohne Anmeldung in ein anderes Konto führen. */
-export const BETRIEB = { echt: false };
 const gehoert = (wem: string, k: Konto): boolean => { const wer = k.seite === 'buerger' ? k.wer ?? INHABER[k.fuer] : ''; return !!wer && wem === wer; };
 
 type Bereich = 'start' | 'vorgaenge' | 'haushalt' | 'einstellungen' | 'termine' | 'anliegen' | 'seite' | 'befragung';

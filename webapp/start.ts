@@ -8,6 +8,7 @@ import { fuelle } from './beispieldaten.ts';
 import { oeffne } from './datenbank.ts';
 import { erreichbar, starteDatenbank } from './postgres.ts';
 import { dateien, webapp } from './server.ts';
+import { virenpruefer } from './virenpruefung.ts';
 
 const wurzel = join(import.meta.dirname, '..');
 export function baueSkript(): void {
@@ -37,8 +38,10 @@ async function starte(): Promise<void> {
   try {
     const zugaenge = join(ordner, 'zugaenge.txt');
     const db = await oeffne(pg.zugang, fuelle(zugaenge));
+    const pruefer = virenpruefer(join(ordner, 'pruefung'));
+    if (!pruefer.da) console.log('Kein Virenscanner gefunden. Dateien werden angenommen, aber als nicht geprüft angezeigt.');
     const server = webapp({
-      db, adressen: [`http://localhost:${port}`, `http://127.0.0.1:${port}`], dateien: dateien(wurzel),
+      db, adressen: [`http://localhost:${port}`, `http://127.0.0.1:${port}`], dateien: dateien(wurzel), pruefer,
       melder: { alarm: (t) => console.warn(`ALARM: ${t}`), zeigeCode: (k, c) => console.log(`Code für ${k}: ${c}`) },
     });
     server.on('error', (f: NodeJS.ErrnoException) => { console.error(f.code === 'EADDRINUSE' ? `Port ${port} ist schon belegt. Mit PORT=… lässt sich ein anderer wählen.` : 'Der Server ist ausgefallen.'); void beende(1, db); });

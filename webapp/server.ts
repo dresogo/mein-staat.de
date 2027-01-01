@@ -7,20 +7,23 @@ import { html, Html } from '../beispiel/src/html.ts';
 import { BETRIEB, istFuer, kontoArt, leseWechsel } from '../beispiel/src/konten.ts';
 import { bereich, menue, schalter, seite } from '../beispiel/src/seiten.ts';
 import { tagText } from '../beispiel/src/zuschuss.ts';
-import { IMMER, TYP, anschluss, netz, rumpf } from '../server.ts';
+import { IMMER, TYP, anschluss, bytes, netz, rumpf } from '../server.ts';
 import type { Ansicht } from './ansicht.ts';
 import { Anmeldung, geraetName, type Melder, type Wer } from './anmeldung.ts';
 import type { Datenbank } from './datenbank.ts';
 import { anmeldeseite, codeseite, huelle, kontoseite, nachricht, passwortseite, warnung } from './seiten.ts';
-import { bearbeite, type Eingabe } from './vorgaenge.ts';
+import { Abgelehnt } from './dateipruefung.ts';
+import { HOECHSTENS as DATEI, darfAnhaengen, holeAnhang, nimmAnhang, type Ziel } from './anhaenge.ts';
+import type { Pruefer } from './virenpruefung.ts';
+import { VORGANG, bearbeite, type Eingabe } from './vorgaenge.ts';
 
 BETRIEB.echt = true;
 // Anders als die Webseite muss die Webapp ihren eigenen Server aufrufen dürfen, sonst niemanden.
 const KOPF = { ...IMMER, 'content-security-policy': `${IMMER['content-security-policy']}; connect-src 'self'` };
-const HOECHSTENS = { formular: 4_000, app: 100_000, feld: 5_000, felder: 100, anlagen: 50 };
-export const ANFRAGEN = { je: 60_000, sitzung: 240, anschluss: 1_200 };
+const HOECHSTENS = { formular: 4_000, app: 100_000, feld: 5_000, felder: 100 };
+export const ANFRAGEN = { je: 60_000, sitzung: 240, anschluss: 1_200, dateien: 30 };
+const ZUGLEICH = 4; // so viele Dateien nimmt der Server gleichzeitig an, jede belegt bei der Prüfung Speicher
 const VERGEBLICH = 20; // so viele fremde Aktenzeichen je Sitzung, dann gibt es einen Alarm
-const VORGANG = /^(fr|vf|mm|an)-\d{3,12}$/;
 const GRUND = { falsch: 'Benutzername, Passwort oder Code stimmen nicht.', gesperrt: 'Zu viele Versuche oder zu lange gewartet. Bitte melden Sie sich in 15 Minuten noch einmal an.', voll: 'Gerade melden sich sehr viele an. Bitte versuchen Sie es gleich noch einmal.' };
 
 /* ---------- Eingaben ---------- */
@@ -43,7 +46,7 @@ export function leseEingabe(roh: string): Eingabe & { still: boolean } {
   if (felder.length > HOECHSTENS.felder || felder.some(([k]) => !/^[a-z][a-z0-9-]{0,60}$/.test(k))) throw new Ungueltig();
   const e: Eingabe & { still: boolean } = {
     wo: satz(d['wo'], 80), fuer: d['fuer'] === 'verein' ? 'verein' : 'ich', sichtbar: d['sichtbar'] === true, still: d['still'] === true,
-    felder: Object.fromEntries(felder.map(([k, w]) => [k, satz(w, HOECHSTENS.feld)])), anlagen: liste(d['anlagen'], HOECHSTENS.anlagen, 120),
+    felder: Object.fromEntries(felder.map(([k, w]) => [k, satz(w, HOECHSTENS.feld)])),
   };
   const t = d['tun'] as Record<string, unknown> | undefined;
   if (t === undefined) return e;
@@ -55,7 +58,7 @@ export function leseEingabe(roh: string): Eingabe & { still: boolean } {
 }
 
 /* ---------- Bremse und Reihenfolge ---------- */
-const bremse = (art: 'sitzung' | 'anschluss') => {
+const bremse = (art: 'sitzung' | 'anschluss' | 'dateien') => {
   let gezaehlt = new Map<string, number>(); let seit = 0;
   return (wer: string): boolean => {
     if (Date.now() - seit > ANFRAGEN.je || gezaehlt.size > 10_000) { gezaehlt = new Map(); seit = Date.now(); }
@@ -86,9 +89,9 @@ export function dateien(wurzel: string): Map<string, Buffer> {
 }
 
 /** `adressen`: unter welchen Adressen die Webapp erreichbar ist, etwa http://localhost:8090. Jede andere lehnt sie ab. */
-export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder }): Server {
+export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer }): Server {
   const anmeldung = new Anmeldung(o.db.tor, o.melder);
-  setInterval(() => { anmeldung.aufraeumen().catch(() => {}); }, 60_000).unref();
+  setInterval(() => { anmeldung.aufraeumen().catch(() => {}); o.db.tor`select anhaenge_aufraeumen()`.catch(() => {}); }, 60_000).unref();
   const sicher = o.adressen.every((a) => a.startsWith('https:'));
   const hosts = new Set(o.adressen.map((a) => new URL(a).host));
   const COOKIE = sicher ? '__Host-sitzung' : 'sitzung';
@@ -101,7 +104,8 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
   const geraetCookie = (w: string) => `${GERAET}=${w}; Path=/; HttpOnly; SameSite=Strict; Max-Age=34560000${sicher ? '; Secure' : ''}`;
   // Ohne Proxy zählt nur die echte Verbindung, den Kopf X-Forwarded-For kann jeder erfinden.
   const woher = (a: IncomingMessage) => (sicher ? anschluss(a) : netz(a.socket.remoteAddress ?? ''));
-  const [zuVieleSitzung, zuVieleAnschluss] = [bremse('sitzung'), bremse('anschluss')];
+  const [zuVieleSitzung, zuVieleAnschluss, zuVieleDateien] = [bremse('sitzung'), bremse('anschluss'), bremse('dateien')];
+  let laden = 0;
   const nacheinander = reihe();
 
   /* Lesende Zugriffe der Ämter stehen im Protokoll, derselbe Vorgang höchstens alle zehn Minuten. */
@@ -125,7 +129,6 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     e.wo = ziel;
     if (s === 'buerger' && als && istFuer(als) && als !== e.fuer) { // für wen: vorher angefangene Eingaben und Bestätigungen gelten nicht für den anderen
       e.fuer = als; for (const i of EIGENE[s]) delete e.felder[i];
-      e.anlagen = e.anlagen.filter((x) => x.startsWith('neu:'));
       if (w.nachweis.length) await anmeldung.setzeNachweis(w, []);
       w.nachweis = [];
     }
@@ -137,19 +140,47 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     const hier = bereich(e.wo, s);
     const { fehler, ...rest } = antwort;
     return {
-      ...rest, wo: e.wo, fuer: z.fuer, felder: z.felder, anlagen: z.anlagen, ...(fehler ? { fehler: true } : {}), ...(kopie ? { kopie: alsListe(z), still: true } : {}),
+      ...rest, wo: e.wo, fuer: z.fuer, felder: z.felder, ...(fehler ? { fehler: true } : {}), ...(kopie ? { kopie: alsListe(z), still: true } : {}),
       menue: html`${menue(z, s).map(([ziel, name]) => html`<a href="#${ziel}" ${(ziel === hier || (hier === 'start' && ziel === 'einstellungen')) && new Html('aria-current="page"')}>${name}</a>`)}`.text,
       schalter: schalter(z, s, e.wo).text, warnung: warnung(await anmeldung.neueGeraete(w)).text,
       inhalt: (e.wo === 'konto' ? kontoseite(w, await anmeldung.uebersicht(w)) : seite(z, s, e.wo, fehler ?? [], tagText(new Date()))).text,
     };
   }
 
-  const server = createServer({ headersTimeout: 10_000, requestTimeout: 20_000, keepAliveTimeout: 5_000, connectionsCheckingInterval: 5_000, maxHeaderSize: 16_384 }, (anfrage, antwort) => {
+  /** Eine Datei kommt als reiner Inhalt an, alles andere steht im Kopf. Geprüft wird, bevor der Server das erste Byte der Datei liest. */
+  async function nimm(anfrage: IncomingMessage, schluessel: string): Promise<[number, string]> {
+    const w = await anmeldung.wer(schluessel);
+    if (!(w instanceof Object)) return [401, 'Bitte melden Sie sich an.'];
+    if (zuVieleDateien(String(w.konto))) return [429, 'Zu viele Dateien auf einmal. Bitte warten Sie eine Minute.'];
+    let z: Ziel;
+    try {
+      const d = JSON.parse(Buffer.from(String(anfrage.headers['x-anhang']), 'base64url').toString('utf8')) as Record<string, unknown>;
+      z = { platz: satz(d['platz'], 40), art: satz(d['art'], 80), name: satz(d['name'], 300), fuer: d['fuer'] === 'verein' ? 'verein' : 'ich' };
+    } catch { return [400, 'Diese Datei lässt sich nicht annehmen.']; }
+    if (Number(anfrage.headers['content-length']) > DATEI) return [413, 'Die Datei ist größer als 10 MB.'];
+    if (!await darfAnhaengen(o.db.app, w, z)) return [403, 'Hier lässt sich gerade keine Datei anhängen.'];
+    if (laden >= ZUGLEICH) return [503, 'Gerade kommen viele Dateien an. Bitte versuchen Sie es gleich noch einmal.'];
+    laden++;
+    try {
+      const roh = await bytes(anfrage, DATEI);
+      if (!roh) return [413, 'Die Datei ist größer als 10 MB.'];
+      const a = await nimmAnhang(o.db.app, w, z, roh, o.pruefer, sicher);
+      if ('ok' in a) return [204, ''];
+      if (a.alarm) { o.melder.alarm(a.alarm); await o.db.tor`insert into protokoll (konto, was) values (${w.konto}, 'Datei abgelehnt')`; }
+      return [422, a.grund];
+    } catch (f) { if (f instanceof Abgelehnt) return [422, f.message]; throw f; } finally { laden--; }
+  }
+
+  const server = createServer({ headersTimeout: 10_000, requestTimeout: 60_000, keepAliveTimeout: 5_000, connectionsCheckingInterval: 5_000, maxHeaderSize: 16_384 }, (anfrage, antwort) => {
     const sende = (status: number, inhalt: string | Buffer, kopf: Kopf): void => { antwort.writeHead(status, { ...KOPF, 'cache-control': 'no-store', ...kopf }).end(anfrage.method === 'HEAD' ? undefined : inhalt); };
     const text = (status: number, t: string): void => sende(status, t, { 'content-type': 'text/plain; charset=utf-8', ...(status === 413 ? { connection: 'close' } : {}) });
     const zeige = (status: number, t: string, kopf: Kopf = {}): void => sende(status, t, { 'content-type': TYP['.html']!, ...kopf });
     const gehe = (location: string, kopf: Kopf = {}): void => sende(303, '', { location, ...kopf });
     const abgemeldet = { 'set-cookie': `${cookie('')}; Max-Age=0`, 'clear-site-data': '"cache", "storage"' };
+
+    // Nur Dateien dürfen länger brauchen.
+    const frist = setTimeout(() => anfrage.destroy(), 20_000);
+    anfrage.once('close', () => clearTimeout(frist));
 
     (async () => {
       // Eine fremde Domain, die auf diesen Rechner zeigt, bekommt nichts (DNS-Rebinding).
@@ -162,6 +193,16 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         const datei = o.dateien.get(pfad);
         if (datei) return sende(200, datei, { 'content-type': TYP[extname(pfad)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
         if (pfad === '/passwort') return await anmeldung.wer(schluessel) instanceof Object ? zeige(200, passwortseite()) : gehe('/');
+        if (pfad.startsWith('/anhang/')) {
+          const w = await anmeldung.wer(schluessel);
+          if (!(w instanceof Object)) return gehe('/');
+          if (zuVieleSitzung(schluessel)) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
+          const d = await holeAnhang(o.db.app, w, pfad.slice('/anhang/'.length));
+          if (!d) return text(404, 'Diese Datei gibt es nicht, oder sie gehört nicht zu Ihrem Konto.');
+          if (w.rolle && d.vorgang) await o.db.tor`insert into protokoll (konto, was, vorgang) values (${w.konto}, 'Datei geladen', ${d.vorgang})`;
+          // Nie im Browser anzeigen, immer speichern: Eine Datei darf nicht als Teil dieser Seite laufen.
+          return sende(200, d.inhalt, { 'content-type': 'application/octet-stream', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(d.name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}` });
+        }
         if (pfad !== '/') return text(404, 'Nicht gefunden');
         const w = await anmeldung.wer(schluessel, true);
         return zeige(200, w === 'code' ? codeseite() : w ? huelle(w) : anmeldeseite());
@@ -172,6 +213,14 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
       if (!o.adressen.includes(anfrage.headers.origin ?? '') || (site !== undefined && site !== 'same-origin') || new URL(anfrage.headers.origin!).host !== anfrage.headers.host) return text(403, 'Bitte die Webapp selbst benutzen.');
       const typ = anfrage.headers['content-type'] ?? '';
 
+      if (pfad === '/anhang') {
+        if (typ !== 'application/octet-stream') return text(415, 'Falsches Format');
+        clearTimeout(frist);
+        const [status, t] = await nimm(anfrage, schluessel);
+        if (status === 204) return sende(204, '', {});
+        antwort.setHeader('connection', 'close'); // der Rest der Datei interessiert nicht mehr
+        return text(status, t);
+      }
       if (pfad === '/app' || pfad === '/wach') {
         if (!/^application\/json\b/.test(typ)) return text(415, 'Falsches Format');
         const roh = await rumpf(anfrage, HOECHSTENS.app);

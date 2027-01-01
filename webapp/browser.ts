@@ -9,7 +9,6 @@ const $ = (id: string) => document.getElementById(id);
 const konto = $('konto')!;
 const NAME = document.title.split(', ').at(-1)!;
 let felder: Record<string, string> = {}; // angefangene Eingaben, nur bis zum Neuladen oder Abmelden
-let anlagen: string[] = [];
 let fuer: Fuer = 'ich';
 let nummer = 0; // eine späte Antwort darf keine neuere überschreiben
 let handelt = false;
@@ -29,7 +28,7 @@ async function frage(o: { tun?: Eingang; still?: boolean; aktiv?: boolean } = {}
   if (o.tun) handelt = true;
   let r: Response;
   try {
-    r = await fetch('/app', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wo: wo(), fuer, felder, anlagen, sichtbar: !document.hidden, still: !!o.still && !o.aktiv, ...(o.tun ? { tun: o.tun } : {}) }) });
+    r = await fetch('/app', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wo: wo(), fuer, felder, sichtbar: !document.hidden, still: !!o.still && !o.aktiv, ...(o.tun ? { tun: o.tun } : {}) }) });
   } catch { if (!o.still) melde('Der Server ist gerade nicht erreichbar. Ihre Eingaben sind noch da.'); return false; } finally { if (o.tun) handelt = false; }
   if (r.status === 401) { location.replace('/'); return false; }
   if (!r.ok) { if (!o.still) melde(await r.text()); return false; }
@@ -37,7 +36,7 @@ async function frage(o: { tun?: Eingang; still?: boolean; aktiv?: boolean } = {}
   if (meine !== nummer && !o.tun) return false;
   if (o.still && (getippt || (a.inhalt === zuletzt && a.warnung === gewarnt) || document.activeElement?.closest('#konto form'))) return false;
 
-  ({ felder, anlagen, fuer } = a); getippt = false;
+  ({ felder, fuer } = a); getippt = false;
   if (a.melde) melde(a.melde);
   if (a.kopie !== undefined) navigator.clipboard.writeText(a.kopie).then(() => melde('Liste kopiert, in eine Tabelle einfügen'), () => melde('Kopieren ist in diesem Browser nicht erlaubt'));
   if (a.gehe && a.gehe !== wo()) { location.hash = a.gehe; return true; }
@@ -62,7 +61,7 @@ document.addEventListener('click', async (e) => {
   if (t.dataset['zu']) { e.preventDefault(); $(t.dataset['zu'])?.focus(); return; }
   const w = t.dataset['wert'];
   const was = t.dataset['tun']!;
-  if (await frage({ tun: { was, ...(w === undefined ? {} : { wert: w }) } }) && was === 'anlage') [...document.querySelectorAll<HTMLElement>('[data-tun=anlage]')].find((x) => x.dataset['wert'] === w)?.focus();
+  if (await frage({ tun: { was, ...(w === undefined ? {} : { wert: w }) } }) && was === 'anhang-weg') konto.querySelector<HTMLElement>('input[type=file]')?.focus();
 });
 document.addEventListener('submit', async (e) => {
   const form = e.target as HTMLFormElement;
@@ -81,10 +80,34 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
   benutzt = Date.now(); getippt = true;
-  if (t.closest('#zeiten, .zuordnen')) return; // werden erst beim Absenden gelesen
+  if (t.type === 'file' || t.closest('#zeiten, .zuordnen')) return; // werden erst beim Absenden gelesen
   felder[t.name] = t.type === 'checkbox' ? (t.checked ? 'ja' : 'nein') : t.value;
   if (t.name === 'kosten') { const g = $('grenze'); if (g) g.textContent = grenzeText(t.value); }
   if (t.name === 'art') $('nur-ja')!.hidden = t.value === 'ablehnen';
+});
+// Dateien gehen sofort zum Server und warten dort am Formular. Der Name steht im Kopf, nicht in der Adresse, die in Protokollen landen könnte.
+document.addEventListener('change', async (e) => {
+  const t = e.target as HTMLInputElement;
+  const { platz, art } = t.dataset;
+  if (t.type !== 'file' || platz === undefined || art === undefined || handelt) return;
+  const dateien = [...t.files ?? []];
+  const wer = fuer;
+  let fehler = '';
+  handelt = true; t.disabled = true; benutzt = Date.now();
+  melde(dateien.length === 1 ? 'Die Datei wird geprüft' : `${dateien.length} Dateien werden geprüft`);
+  for (const d of dateien) {
+    if (d.size > 10 * 1024 * 1024) { fehler = `${d.name}: Die Datei ist größer als 10 MB.`; continue; }
+    const kopf = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ platz, art, name: d.name.slice(-200), fuer: wer })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    try {
+      const r = await fetch('/anhang', { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-anhang': kopf }, body: d });
+      if (r.status === 401) { location.replace('/'); return; }
+      if (!r.ok) fehler = `${d.name}: ${await r.text()}`;
+    } catch { fehler = `${d.name}: Die Datei ist nicht angekommen. Bitte versuchen Sie es noch einmal.`; }
+  }
+  handelt = false;
+  await frage({ tun: { was: 'anhang-da' } });
+  $(t.id)?.focus();
+  melde(fehler || (dateien.length === 1 ? 'Datei angehängt' : 'Dateien angehängt'));
 });
 document.addEventListener('keydown', (e) => {
   const offen = document.querySelector<HTMLDetailsElement>('.schalter[open]');

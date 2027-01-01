@@ -10,15 +10,17 @@ import type { Ansicht } from '../webapp/ansicht.ts';
 import { fuelle } from '../webapp/beispieldaten.ts';
 import { oeffne } from '../webapp/datenbank.ts';
 import { findeProgramme, starteDatenbank } from '../webapp/postgres.ts';
+import type { Befund } from '../webapp/virenpruefung.ts';
 import { ANFRAGEN, webapp } from '../webapp/server.ts';
 
 /** Warum hier nicht geprüft werden kann. In der automatischen Prüfung auf GitHub zählt das als Fehler, damit nie still etwas ausfällt. */
 export const hindernis = process.env['CI'] ? undefined : process.getuid?.() === 0 ? 'PostgreSQL startet nicht als root' : findeProgramme() ? undefined : 'PostgreSQL ist nicht installiert';
 const freierPort = (): Promise<number> => new Promise((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => ok(port)); }); });
 
-export interface Antwort { status: number; kopf: Record<string, string | string[] | undefined>; text: string }
+export const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+export interface Antwort { status: number; kopf: Record<string, string | string[] | undefined>; text: string; roh: Buffer }
 export async function aufbau(dateien = new Map<string, Buffer>()) {
-  ANFRAGEN.sitzung = ANFRAGEN.anschluss = 100_000; // die Bremse hat ihre eigene Prüfung
+  ANFRAGEN.sitzung = ANFRAGEN.anschluss = ANFRAGEN.dateien = 100_000; // die Bremse hat ihre eigene Prüfung
   process.env['TZ'] = 'Europe/Berlin';
   const ordner = mkdtempSync(join(tmpdir(), 'mein-staat-'));
   const pg = await starteDatenbank(ordner, await freierPort());
@@ -28,14 +30,15 @@ export async function aufbau(dateien = new Map<string, Buffer>()) {
   const port = await freierPort();
   const alarme: string[] = [];
   const codes = new Map<string, string>();
-  const server = webapp({ db, adressen: [`http://localhost:${port}`, `http://127.0.0.1:${port}`], dateien, melder: { alarm: (t) => alarme.push(t), zeigeCode: (k, c) => codes.set(k, c) } });
+  const scanner: { befund: Befund; gesehen: number } = { befund: 'sauber', gesehen: 0 };
+  const server = webapp({ db, adressen: [`http://localhost:${port}`, `http://127.0.0.1:${port}`], dateien, pruefer: async () => { scanner.gesehen++; return scanner.befund; }, melder: { alarm: (t) => alarme.push(t), zeigeCode: (k, c) => codes.set(k, c) } });
   await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
   const adresse = `http://localhost:${port}`;
   const passwort = (k: string): string => new RegExp(`^${k} +(\\S+)`, 'm').exec(readFileSync(zugaenge, 'utf8'))![1]!;
 
-  const rufe = (methode: string, pfad: string, kopf: Record<string, string> = {}, inhalt = ''): Promise<Antwort> => new Promise((ok, nein) => {
+  const rufe = (methode: string, pfad: string, kopf: Record<string, string> = {}, inhalt: string | Buffer = ''): Promise<Antwort> => new Promise((ok, nein) => {
     const r = request({ host: '127.0.0.1', port, method: methode, path: pfad, headers: { host: `localhost:${port}`, ...(methode === 'POST' ? { origin: adresse, 'content-length': String(Buffer.byteLength(inhalt)) } : {}), ...kopf } }, (a) => {
-      let text = ''; a.setEncoding('utf8').on('data', (t: string) => { text += t; }).on('end', () => ok({ status: a.statusCode!, kopf: a.headers, text }));
+      const teile: Buffer[] = []; a.on('data', (t: Buffer) => teile.push(t)).on('end', () => { const roh = Buffer.concat(teile); ok({ status: a.statusCode!, kopf: a.headers, text: roh.toString('utf8'), roh }); });
     });
     r.on('error', nein); r.end(inhalt);
   });
@@ -49,16 +52,18 @@ export async function aufbau(dateien = new Map<string, Buffer>()) {
       await besitzer`update konten set totp_zuletzt = 0 where kennung = ${kennung}`; // in der Prüfung meldet sich dasselbe Amt mehrmals in 30 Sekunden an
       c = keks(await formular('/code', { code: codes.get(kennung)! }, { cookie: c })); codes.delete(kennung);
     }
-    const roh = (o: Record<string, unknown>) => rufe('POST', '/app', { cookie: c, 'content-type': 'application/json' }, JSON.stringify({ fuer: 'ich', felder: {}, anlagen: [], sichtbar: true, ...o }));
+    const roh = (o: Record<string, unknown>) => rufe('POST', '/app', { cookie: c, 'content-type': 'application/json' }, JSON.stringify({ fuer: 'ich', felder: {}, sichtbar: true, ...o }));
     const app = async (wo: string, tun?: Eingang, felder: Record<string, string> = {}, mehr: Record<string, unknown> = {}): Promise<Ansicht> => {
       const a = await roh({ wo, ...(tun ? { tun } : {}), felder, ...mehr });
       if (a.status !== 200) throw new Error(`${a.status} ${a.text}`);
       return JSON.parse(a.text) as Ansicht;
     };
-    return { keks: () => c, roh, app };
+    /** Lädt eine Datei hoch, wie es der Browser nach der Auswahl tut. */
+    const haenge = (platz: string, art: string, name = 'test.pdf', inhalt: Buffer = PDF, fuer = 'ich') => rufe('POST', '/anhang', { cookie: c, 'content-type': 'application/octet-stream', 'x-anhang': Buffer.from(JSON.stringify({ platz, art, name, fuer })).toString('base64url') }, inhalt);
+    return { keks: () => c, roh, app, haenge };
   }
   return {
-    adresse, port, db, besitzer, alarme, codes, passwort, rufe, formular, keks, browser, ordner, zugang: pg.zugang,
+    adresse, port, scanner, db, besitzer, alarme, codes, passwort, rufe, formular, keks, browser, ordner, zugang: pg.zugang,
     stoppe: async () => { server.close(); server.closeAllConnections(); await besitzer.end({ timeout: 1 }); await db.schliesse(); await pg.stoppe(); rmSync(ordner, { recursive: true, force: true }); },
   };
 }

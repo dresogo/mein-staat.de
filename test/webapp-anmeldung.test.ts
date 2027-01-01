@@ -52,7 +52,7 @@ describe('Anmeldung, Sitzung und Angriffe', { skip: hindernis ?? false }, () => 
   });
   it('lässt Ämter nur mit Code hinein und jeden Code nur einmal gelten [22]', async () => {
     const erste = a.keks(await a.formular('/anmelden', { kennung: 'steuer', passwort: a.passwort('steuer') }));
-    assert.equal((await a.rufe('POST', '/app', { cookie: erste, 'content-type': 'application/json' }, '{"wo":"start","felder":{},"anlagen":[]}')).status, 401);
+    assert.equal((await a.rufe('POST', '/app', { cookie: erste, 'content-type': 'application/json' }, '{"wo":"start","felder":{}}')).status, 401);
     const [{ totp: geheim }] = await a.besitzer<{ totp: Buffer }[]>`update konten set totp_zuletzt = 0 where kennung = 'steuer' returning totp` as unknown as [{ totp: Buffer }];
     const code = jetztCode(geheim);
     const gut = await a.formular('/code', { code }, { cookie: erste });
@@ -73,8 +73,8 @@ describe('Anmeldung, Sitzung und Angriffe', { skip: hindernis ?? false }, () => 
     const melde = async (geraet = '') => {
       const r = await a.formular('/anmelden', { kennung: 'sascha', passwort: a.passwort('sascha') }, { 'user-agent': 'X Windows Firefox/1', ...(geraet ? { cookie: geraet } : {}) });
       const [sitzung, g] = (r.kopf['set-cookie'] as string[]).map((x) => x.split(';')[0]!);
-      const app = async () => JSON.parse((await a.rufe('POST', '/app', { cookie: sitzung!, 'content-type': 'application/json' }, '{"wo":"konto","felder":{},"anlagen":[]}')).text) as { warnung: string; inhalt: string };
-      return { sitzung: sitzung!, geraet: g!, app, status: async () => (await a.rufe('POST', '/app', { cookie: sitzung!, 'content-type': 'application/json' }, '{"wo":"konto","felder":{},"anlagen":[]}')).status };
+      const app = async () => JSON.parse((await a.rufe('POST', '/app', { cookie: sitzung!, 'content-type': 'application/json' }, '{"wo":"konto","felder":{}}')).text) as { warnung: string; inhalt: string };
+      return { sitzung: sitzung!, geraet: g!, app, status: async () => (await a.rufe('POST', '/app', { cookie: sitzung!, 'content-type': 'application/json' }, '{"wo":"konto","felder":{}}')).status };
     };
     await a.besitzer`delete from geraete where konto = (select id from konten where kennung = 'sascha')`;
     const eigenes = await melde();
@@ -128,7 +128,7 @@ describe('Anmeldung, Sitzung und Angriffe', { skip: hindernis ?? false }, () => 
   /* ---------- Angriffe auf den Server ---------- */
   it('nimmt nur Aufrufe der eigenen Seite an', async () => {
     const b = await a.browser('kim');
-    const koerper = JSON.stringify({ wo: 'start', fuer: 'ich', felder: {}, anlagen: [], tun: { was: 'suchezu' } });
+    const koerper = JSON.stringify({ wo: 'start', fuer: 'ich', felder: {}, tun: { was: 'suchezu' } });
     const mit = (kopf: Record<string, string>) => a.rufe('POST', '/app', { cookie: b.keks(), 'content-type': 'application/json', ...kopf }, koerper);
     assert.equal((await mit({})).status, 200);
     for (const origin of ['https://boese.test', 'null', `http://localhost:${a.port + 1}`, `http://localhost:${a.port}.boese.test`, '', `http://127.0.0.1:${a.port}`]) assert.equal((await mit({ origin })).status, 403, origin);
@@ -140,7 +140,7 @@ describe('Anmeldung, Sitzung und Angriffe', { skip: hindernis ?? false }, () => 
   });
   it('weist kaputte und zu große Eingaben ab', async () => {
     const b = await a.browser('kim');
-    for (const o of [{ wo: 5 }, { wo: 'x'.repeat(81) }, { wo: 'start', felder: { __proto__: 1, 'A B': 'x' } }, { wo: 'start', felder: { a: 5 } }, { wo: 'start', felder: { a: 'x'.repeat(5_001) } }, { wo: 'start', anlagen: 'x' }, { wo: 'start', tun: 'x' }, { wo: 'start', tun: { was: {} } }, { wo: 'start', felder: null }]) assert.equal((await b.roh(o)).status, 400, JSON.stringify(o).slice(0, 60));
+    for (const o of [{ wo: 5 }, { wo: 'x'.repeat(81) }, { wo: 'start', felder: { __proto__: 1, 'A B': 'x' } }, { wo: 'start', felder: { a: 5 } }, { wo: 'start', felder: { a: 'x'.repeat(5_001) } }, { wo: 'start', tun: 'x' }, { wo: 'start', tun: { was: {} } }, { wo: 'start', felder: null }]) assert.equal((await b.roh(o)).status, 400, JSON.stringify(o).slice(0, 60));
     assert.equal((await b.roh({ wo: 'start', felder: { a: 'x'.repeat(120_000) } })).status, 413);
     assert.equal((await b.roh({ wo: 'frage', tun: { formular: 'frage' }, felder: { thema: 'Umzug', nachricht: 'a\0b\ud800' } })).status, 200);
     for (const pfad of ['/../package.json', '/daten/zugaenge.txt', '/webapp/server.ts', '/%2e%2e/daten/schluessel.json', '/app']) assert.equal((await a.rufe('GET', pfad)).status, 404, pfad);
