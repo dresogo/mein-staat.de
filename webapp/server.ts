@@ -15,6 +15,7 @@ import type { Datenbank } from './datenbank.ts';
 import { istZweck } from '../beispiel/src/ausweis.ts';
 import { Dienstfehler } from './holen.ts';
 import { Zahlungen, type ZahlungZugang } from './zahlung.ts';
+import { Video, type VideoZugang } from './video.ts';
 import { Bundid, type Ausgewiesen, type BundidZugang } from './bundid.ts';
 import { anmeldeseite, codeseite, huelle, kontoseite, nachricht, passwortseite, warnung, weiterleiten } from './seiten.ts';
 import { Abgelehnt } from './dateipruefung.ts';
@@ -94,11 +95,12 @@ export function dateien(wurzel: string): Map<string, Buffer> {
 }
 
 /** `adressen`: unter welchen Adressen die Webapp erreichbar ist, etwa http://localhost:8090. Jede andere lehnt sie ab. */
-export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer; bundid?: BundidZugang; zahlung?: ZahlungZugang }): Server {
+export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer; bundid?: BundidZugang; zahlung?: ZahlungZugang; video?: VideoZugang }): Server {
   const bundid = o.bundid && new Bundid(o.bundid);
-  BETRIEB.dienste = { ...(o.bundid ? { ausweis: o.bundid.art } : {}), ...(o.zahlung ? { zahlung: o.zahlung.art } : {}) };
+  BETRIEB.dienste = { ...(o.bundid ? { ausweis: o.bundid.art } : {}), ...(o.zahlung ? { zahlung: o.zahlung.art } : {}), ...(o.video ? { video: o.video.art } : {}) };
   const zahlungen = o.zahlung && new Zahlungen(o.zahlung, o.db, o.melder.alarm);
-  const nachsehen = zahlungen && setInterval(() => { zahlungen.alle().catch(() => {}); }, 60_000).unref();
+  const video = o.video && new Video(o.video, o.db);
+  const nachsehen = setInterval(() => { zahlungen?.alle().catch(() => {}); video?.raeumeAuf().catch(() => {}); }, 60_000).unref();
   const anmeldung = new Anmeldung(o.db.tor, o.melder);
   setInterval(() => { anmeldung.aufraeumen().catch(() => {}); o.db.tor`select anhaenge_aufraeumen()`.catch(() => {}); }, 60_000).unref();
   const sicher = o.adressen.every((a) => a.startsWith('https:'));
@@ -150,6 +152,8 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     const { z, antwort, vorgang } = await bearbeite(o.db.app, w, e);
     if (JSON.stringify(z.nachweis) !== JSON.stringify(w.nachweis)) await anmeldung.setzeNachweis(w, z.nachweis);
     if (!antwort.gehe) await protokolliere(w, e.wo, vorgang);
+    if (video && /^fr-\d{3,12}$/.test(e.wo)) { const raum = await video.link(w, e.wo); if (raum) z.raum = raum; }
+    if (e.tun?.was === 'auflegen') video?.raeumeAuf().catch(() => {});
     const hier = bereich(e.wo, s);
     const { fehler, ...rest } = antwort;
     return {
@@ -363,6 +367,6 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     });
   });
   server.maxConnections = 500;
-  server.on('close', () => clearInterval(nachsehen || undefined));
+  server.on('close', () => clearInterval(nachsehen));
   return server;
 }

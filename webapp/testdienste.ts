@@ -1,6 +1,6 @@
 // Nachgestellte Gegenstellen für den Testbetrieb: BundID, Bezahldienst und Videodienst. Sie sprechen dieselben Protokolle wie die echten,
 // laufen aber nur auf diesem Rechner und kennen nur erfundene Personen. Nach PIN oder Bankdaten fragen sie nie.
-import { createCipheriv, createHash, createPublicKey, constants, publicEncrypt, randomBytes, sign, verify } from 'node:crypto';
+import { createCipheriv, createHash, createPublicKey, constants, publicEncrypt, randomBytes, sign, verify, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { extname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -12,6 +12,7 @@ import { verbinde } from './datenbank.ts';
 import type { Zugang } from './postgres.ts';
 import { rahmen } from './seiten.ts';
 import type { ZahlungZugang } from './zahlung.ts';
+import type { VideoZugang } from './video.ts';
 import { stelleAus } from './zertifikat.ts';
 
 interface Testperson { kennzeichen: string; vorname: string; name: string; geboren: string; strasse: string; plz: string; ort: string; stufe: 1 | 3 | 4; womit: string }
@@ -86,14 +87,22 @@ const bezahlseite = (z: Zahlung): string => falsch('Nachgestellter Bezahldienst'
   <dl class="kern-description-list"><div class="kern-description-list-item"><dt class="kern-description-list-item__key">Betrag</dt><dd class="kern-description-list-item__value">${z.betrag.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</dd></div><div class="kern-description-list-item"><dt class="kern-description-list-item__key">Zweck</dt><dd class="kern-description-list-item__value">${z.zweck}</dd></div></dl>
   <form class="knoepfe" method="post">${([['bezahlt', 'Zahlung nachstellen', 'primary'], ['gescheitert', 'Zahlung scheitern lassen', 'secondary'], ['abgebrochen', 'Abbrechen', 'tertiary']] as const).map(([w, t, art]) => html`<button type="submit" name="ergebnis" value="${w}" class="kern-btn kern-btn--${art}"><span class="kern-label">${t}</span></button>`)}</form>`);
 
+/* ---------- Videodienst mit den Aufrufen von OpenTalk ---------- */
+const videoseite = (da: boolean): string => falsch('Nachgestellter Videodienst', da
+  ? html`${kopf('Nachgestellter Videodienst', 'Hier treffen sich später beide Seiten bei OpenTalk. Kamera und Mikrofon bleiben aus, es wird nichts übertragen.')}${hinweis('info', 'Der Raum ist offen', 'Sie können dieses Fenster schließen. Beendet wird das Gespräch in der Webapp.')}`
+  : html`${kopf('Nachgestellter Videodienst', 'Diesen Raum gibt es nicht oder nicht mehr.')}`);
+
 /* ---------- Server ---------- */
-export interface Testdienste { server: Server; bundid: BundidZugang; zahlung: ZahlungZugang; zahlungen: Map<string, Zahlung> }
+export interface Testdienste { server: Server; bundid: BundidZugang; zahlung: ZahlungZugang; zahlungen: Map<string, Zahlung>; video: VideoZugang; raeume: Map<string, { einladung: string; anfrage: unknown }> }
 /** `hier`: unter welcher Adresse die Testdienste laufen. `webapp`: wohin sie zurückschicken. */
 export function testdienste(hier: string, webapp: string[], dateien: Map<string, Buffer>): Testdienste {
   const aussteller = stelleAus('Nachgestellte BundID');
   const bundid: BundidZugang = { art: 'test', anmeldung: `${hier}/bundid`, gegenueber: `${hier}/idp`, zertifikat: aussteller.zertifikat, kennung: `${webapp[0]}/bundid/metadaten`, name: 'mein-staat.de', dienst: 'mein-staat', schluessel: stelleAus('mein-staat.de im Testbetrieb') };
   const zahlungen = new Map<string, Zahlung>();
   const zahlung: ZahlungZugang = { art: 'test', adresse: `${hier}/zahlung`, absender: 'mein-staat', stelle: 'musterstadt', kopf: { 'x-api-key': randomBytes(16).toString('hex') }, seiten: [hier] };
+  const raeume: Testdienste['raeume'] = new Map();
+  const video: VideoZugang = { art: 'test', steuerung: `${hier}/video/steuerung`, seite: `${hier}/video`, token: `${hier}/video/token`, client: 'mein-staat', konto: 'webapp', passwort: randomBytes(16).toString('hex') };
+  const videotoken = randomBytes(24).toString('hex');
   const auskunft = (z: Zahlung) => ({ transactionId: z.nummer, transactionUrl: `${hier}/zahlung/paymenttransaction/mein-staat/musterstadt/${z.nummer}`, transactionRedirectUrl: `${hier}/zahlung/seite/${z.nummer}`, transactionTimestamp: new Date().toISOString(), status: z.stand });
   const KOPF = { ...IMMER, 'content-security-policy': IMMER['content-security-policy'].replace("form-action 'self'", `form-action 'self' ${webapp.join(' ')}`), 'cache-control': 'no-store' };
   const server = createServer({ maxHeaderSize: 32_768, requestTimeout: 10_000, headersTimeout: 10_000 }, (anfrage, antwort) => {
@@ -133,10 +142,24 @@ export function testdienste(hier: string, webapp: string[], dateien: Map<string,
         if (z.stand === 'INITIAL' && Object.hasOwn(AUSGANG, e)) z.stand = AUSGANG[e as keyof typeof AUSGANG];
         return antwort.writeHead(303, { ...KOPF, location: z.zurueck }).end();
       }
+      if (pfad === '/video/token' && anfrage.method === 'POST') { const f = new URLSearchParams(roh); return f.get('username') === video.konto && f.get('password') === video.passwort && f.get('grant_type') === 'password' ? json(200, { access_token: videotoken }) : json(401, {}); }
+      if (pfad === '/video/steuerung/v1/auth/login' && anfrage.method === 'POST') return json((JSON.parse(roh) as { id_token: string }).id_token === videotoken ? 200 : 401, {});
+      if (pfad.startsWith('/video/steuerung/v1/rooms')) {
+        if (anfrage.headers.authorization !== `Bearer ${videotoken}`) return json(401, {});
+        const [id, was] = pfad.split('/').slice(5);
+        if (anfrage.method === 'POST' && !id) { const neu = randomUUID(); raeume.set(neu, { einladung: '', anfrage: JSON.parse(roh) }); return json(201, { id: neu }); }
+        const r = raeume.get(id ?? '');
+        if (!r) return json(404, {});
+        if (anfrage.method === 'POST' && was === 'invites') { r.einladung = randomUUID(); return json(201, { invite_code: r.einladung }); }
+        if (anfrage.method === 'DELETE' && !was) { raeume.delete(id!); return antwort.writeHead(204).end(); }
+        return json(405, {});
+      }
+      const code = /^\/video\/invite\/([\w-]+)$/.exec(pfad)?.[1];
+      if (code && anfrage.method === 'GET') { const da = [...raeume.values()].some((r) => r.einladung === code); return zeige(da ? 200 : 404, videoseite(da)); }
       return zeige(404, 'Nicht gefunden', 'text/plain; charset=utf-8');
     })().catch(() => { if (!antwort.headersSent) json(400, {}); });
   });
-  return { server, bundid, zahlung, zahlungen };
+  return { server, bundid, zahlung, zahlungen, video, raeume };
 }
 /** Verbindet die erfundenen Konten mit ihren nachgestellten Ausweisen, damit sie sich gleich anmelden können. Toni und neue Personen bleiben unverbunden. */
 export async function verknuepfe(z: Zugang): Promise<void> {

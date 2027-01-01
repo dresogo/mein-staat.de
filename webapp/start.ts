@@ -60,7 +60,7 @@ async function starte(): Promise<void> {
     aufraeumen.push(() => { nachgestellt.server.close(); nachgestellt.server.closeAllConnections(); });
     if (!einstellungen.bundid) await verknuepfe(pg.zugang);
     const server = webapp({
-      db, adressen, dateien: alle, pruefer, bundid: einstellungen.bundid ?? nachgestellt.bundid, zahlung: einstellungen.zahlung ?? nachgestellt.zahlung,
+      db, adressen, dateien: alle, pruefer, bundid: einstellungen.bundid ?? nachgestellt.bundid, zahlung: einstellungen.zahlung ?? nachgestellt.zahlung, video: einstellungen.video ?? nachgestellt.video,
       melder: { alarm, zeigeCode: (k, c) => console.log(`Code für ${k}: ${c}`) },
     });
     server.on('error', (f: NodeJS.ErrnoException) => { console.error(f.code === 'EADDRINUSE' ? `Port ${port} ist schon belegt. Mit PORT=… lässt sich ein anderer wählen.` : 'Der Server ist ausgefallen.'); void beende(1); });

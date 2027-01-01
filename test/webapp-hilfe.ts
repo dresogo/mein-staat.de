@@ -36,7 +36,7 @@ export async function aufbau(dateien = new Map<string, Buffer>()) {
   const dienste = testdienste(`http://127.0.0.1:${testport}`, adressen, dateien);
   await new Promise<void>((ok) => dienste.server.listen(testport, '127.0.0.1', ok));
   await verknuepfe(pg.zugang);
-  const server = webapp({ db, adressen, bundid: dienste.bundid, zahlung: dienste.zahlung, dateien, pruefer: async () => { scanner.gesehen++; return scanner.befund; }, melder: { alarm: (t) => alarme.push(t), zeigeCode: (k, c) => codes.set(k, c) } });
+  const server = webapp({ db, adressen, bundid: dienste.bundid, zahlung: dienste.zahlung, video: dienste.video, dateien, pruefer: async () => { scanner.gesehen++; return scanner.befund; }, melder: { alarm: (t) => alarme.push(t), zeigeCode: (k, c) => codes.set(k, c) } });
   await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
   const adresse = `http://localhost:${port}`;
   const passwort = (k: string): string => new RegExp(`^${k} +(\\S+)`, 'm').exec(readFileSync(zugaenge, 'utf8'))![1]!;

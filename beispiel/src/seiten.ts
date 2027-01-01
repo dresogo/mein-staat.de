@@ -28,6 +28,7 @@ export interface Zustand {
   befragungen: Befragung[];
   stimmen: Stimmen;
   zahlung?: 'offen' | 'bezahlt' | 'gescheitert' | 'abgebrochen'; // wie die letzte Zahlung zum offenen Vorgang steht, nur in der Webapp
+  raum?: string; // Link zum laufenden Videogespräch, nur in der Webapp
   nachweis: string[]; // wofür der nachgestellte Ausweis gerade bestätigt ist, je Vorgang neu
   felder: Record<string, string>; // angefangene Eingaben, nach Feld-Id
   anlagen: string[]; // angehängte Dateien als "neu:Name" oder "Aktenzeichen:Name"
@@ -325,14 +326,17 @@ function videogespraech(z: Zustand, a: Anfrage, s: Seite, f: Fehler[]): Html {
     html`<li class="${eigene && 'ich'}"><span class="kopfbild" aria-hidden="true">${name.split(' ').slice(0, 2).map((w) => w[0]).join('')}</span><b>${name}</b><span>${klein}</span></li>`;
   switch (a.video) {
     case 'geplant': return buerger
-      ? box('Videogespräch', html`<p class="kern-body">Sie brauchen nur diesen Browser. Es wird nichts aufgezeichnet. Im Beispiel können Sie schon jetzt hinein, Kamera und Mikrofon bleiben aus.</p><div class="knoepfe">${knopf('Warteraum betreten', 'warten')}</div>`)
+      ? box('Videogespräch', html`<p class="kern-body">Sie brauchen nur diesen Browser. Es wird nichts aufgezeichnet. ${BETRIEB.dienste.video ? 'Zum Gespräch öffnet sich ein eigenes Fenster bei OpenTalk. Den Zugang dazu gibt es erst, wenn das Bürgerbüro Sie hereinlässt.' : 'Im Beispiel können Sie schon jetzt hinein, Kamera und Mikrofon bleiben aus.'}</p><div class="knoepfe">${knopf('Warteraum betreten', 'warten')}</div>`)
       : wechsel(s, dort, a.id, `${a.wer} betritt zum Termin den Warteraum. Danach lassen Sie ${a.wer} herein.`, eigener);
     case 'wartet': return buerger
       ? html`${box('Sie sind im Warteraum', html`<p class="kern-body">Das Bürgerbüro sieht, dass Sie da sind, und lässt Sie herein.</p><div class="knoepfe">${knopf('Warteraum verlassen', 'verlassen', 'secondary')}</div>`)}${wechsel(s, 'buero', a.id, 'Das Bürgerbüro lässt Sie herein.')}`
       : box(`${a.wer} wartet`, html`<p class="kern-body">Ohne Ihr Zutun kommt niemand ins Gespräch. Wer hier wartet, hat sich mit dem eigenen Konto angemeldet.</p><div class="knoepfe">${knopf('Hereinlassen', 'hereinlassen')}</div>`);
     case 'laeuft': return html`<section class="gespraech" aria-labelledby="gespraech"><h2 class="kern-heading-medium" id="gespraech">Gespräch läuft</h2>
       <ul>${kachel(buerger ? BUERO_PERSON : a.wer, buerger ? BUERO : 'per Video zugeschaltet')}${kachel(buerger ? a.wer : BUERO_PERSON, 'Sie', true)}</ul>
-      <p>Nachgestellt: Kamera und Mikrofon sind aus, es wird nichts übertragen.</p><div class="knoepfe">${knopf('Gespräch beenden', 'auflegen')}</div></section>
+      ${!BETRIEB.dienste.video ? html`<p>Nachgestellt: Kamera und Mikrofon sind aus, es wird nichts übertragen.</p>`
+        : z.raum ? html`<p>${BETRIEB.dienste.video === 'test' ? 'Der Videodienst ist hier nachgestellt: Kamera und Mikrofon bleiben aus.' : 'Das Gespräch öffnet sich in einem neuen Fenster bei OpenTalk. Geben Sie den Link niemandem weiter.'}</p>`
+        : html`<p>Der Videodienst antwortet gerade nicht. Diese Seite versucht es gleich noch einmal. Sonst rufen Sie bitte an oder verschieben Sie den Termin.</p>`}
+      <div class="knoepfe">${z.raum && html`<a class="kern-btn kern-btn--primary" href="${z.raum}" target="_blank" rel="noopener noreferrer"><span class="kern-label">Videofenster öffnen</span></a>`}${knopf('Gespräch beenden', 'auflegen')}</div></section>
       ${wechsel(s, buerger ? 'buero' : dort, a.id, 'So sieht die andere Seite das Gespräch.', eigener)}`;
     case 'beendet': return buerger
       ? wechsel(s, 'buero', a.id, 'Das Bürgerbüro schreibt auf, was Sie besprochen haben. Sie bekommen es als Nachricht.')
