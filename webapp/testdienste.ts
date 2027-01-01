@@ -6,11 +6,12 @@ import { extname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { html, Html } from '../beispiel/src/html.ts';
 import { hinweis, kopf } from '../beispiel/src/seiten.ts';
-import { IMMER, TYP } from '../server.ts';
+import { IMMER, TYP, rumpf } from '../server.ts';
 import { kennzeichenHash, type BundidZugang } from './bundid.ts';
 import { verbinde } from './datenbank.ts';
 import type { Zugang } from './postgres.ts';
 import { rahmen } from './seiten.ts';
+import type { ZahlungZugang } from './zahlung.ts';
 import { stelleAus } from './zertifikat.ts';
 
 interface Testperson { kennzeichen: string; vorname: string; name: string; geboren: string; strasse: string; plz: string; ort: string; stufe: 1 | 3 | 4; womit: string }
@@ -77,16 +78,28 @@ function bundidSeite(a: Anfrage, z: BundidZugang, privat: string): string {
     ${form(bundidAbbruch(a, z), 'Abbrechen', undefined, 'tertiary')}`);
 }
 
+/* ---------- Bezahldienst nach XBezahldienste 1.2 ---------- */
+interface Zahlung { nummer: string; betrag: number; zweck: string; zurueck: string; stand: 'INITIAL' | 'PAYED' | 'FAILED' | 'CANCELED'; anfrage: unknown }
+const AUSGANG = { bezahlt: 'PAYED', gescheitert: 'FAILED', abgebrochen: 'CANCELED' } as const;
+const bezahlseite = (z: Zahlung): string => falsch('Nachgestellter Bezahldienst', html`${kopf('Nachgestellter Bezahldienst', 'Hier fließt kein Geld. Diese Seite läuft auf Ihrem Rechner und stellt nur nach, was beim Bezahldienst einer Stadt geschieht.')}
+  ${hinweis('info', 'Bitte nichts Echtes eingeben', 'Deshalb gibt es hier auch keine Felder für Konto oder Karte.')}
+  <dl class="kern-description-list"><div class="kern-description-list-item"><dt class="kern-description-list-item__key">Betrag</dt><dd class="kern-description-list-item__value">${z.betrag.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</dd></div><div class="kern-description-list-item"><dt class="kern-description-list-item__key">Zweck</dt><dd class="kern-description-list-item__value">${z.zweck}</dd></div></dl>
+  <form class="knoepfe" method="post">${([['bezahlt', 'Zahlung nachstellen', 'primary'], ['gescheitert', 'Zahlung scheitern lassen', 'secondary'], ['abgebrochen', 'Abbrechen', 'tertiary']] as const).map(([w, t, art]) => html`<button type="submit" name="ergebnis" value="${w}" class="kern-btn kern-btn--${art}"><span class="kern-label">${t}</span></button>`)}</form>`);
+
 /* ---------- Server ---------- */
-export interface Testdienste { server: Server; bundid: BundidZugang }
+export interface Testdienste { server: Server; bundid: BundidZugang; zahlung: ZahlungZugang; zahlungen: Map<string, Zahlung> }
 /** `hier`: unter welcher Adresse die Testdienste laufen. `webapp`: wohin sie zurückschicken. */
 export function testdienste(hier: string, webapp: string[], dateien: Map<string, Buffer>): Testdienste {
   const aussteller = stelleAus('Nachgestellte BundID');
   const bundid: BundidZugang = { art: 'test', anmeldung: `${hier}/bundid`, gegenueber: `${hier}/idp`, zertifikat: aussteller.zertifikat, kennung: `${webapp[0]}/bundid/metadaten`, name: 'mein-staat.de', dienst: 'mein-staat', schluessel: stelleAus('mein-staat.de im Testbetrieb') };
+  const zahlungen = new Map<string, Zahlung>();
+  const zahlung: ZahlungZugang = { art: 'test', adresse: `${hier}/zahlung`, absender: 'mein-staat', stelle: 'musterstadt', kopf: { 'x-api-key': randomBytes(16).toString('hex') }, seiten: [hier] };
+  const auskunft = (z: Zahlung) => ({ transactionId: z.nummer, transactionUrl: `${hier}/zahlung/paymenttransaction/mein-staat/musterstadt/${z.nummer}`, transactionRedirectUrl: `${hier}/zahlung/seite/${z.nummer}`, transactionTimestamp: new Date().toISOString(), status: z.stand });
   const KOPF = { ...IMMER, 'content-security-policy': IMMER['content-security-policy'].replace("form-action 'self'", `form-action 'self' ${webapp.join(' ')}`), 'cache-control': 'no-store' };
   const server = createServer({ maxHeaderSize: 32_768, requestTimeout: 10_000, headersTimeout: 10_000 }, (anfrage, antwort) => {
     const zeige = (status: number, t: string, typ = TYP['.html']!) => antwort.writeHead(status, { ...KOPF, 'content-type': typ }).end(t);
     if (anfrage.headers.host !== new URL(hier).host) return void zeige(421, 'Unbekannte Adresse', 'text/plain; charset=utf-8');
+    const json = (status: number, d: unknown) => antwort.writeHead(status, { ...KOPF, 'content-type': 'application/json' }).end(JSON.stringify(d));
     const url = anfrage.url ?? '/';
     const pfad = url.split('?')[0]!;
     const datei = dateien.get(pfad);
@@ -97,9 +110,33 @@ export function testdienste(hier: string, webapp: string[], dateien: Map<string,
       try { a = liesAnfrage(url, bundid); if (!webapp.some((w) => a.empfaenger === `${w}/bundid/antwort`)) throw new Error('fremder Empfänger'); } catch { return void zeige(400, falsch('Ungültige Anfrage', kopf('Diese Anfrage ist ungültig', 'Sie trägt keine gültige Unterschrift der Webapp.'))); }
       return void zeige(200, bundidSeite(a, bundid, aussteller.privat));
     }
-    zeige(404, 'Nicht gefunden', 'text/plain; charset=utf-8');
+    (async () => {
+      const roh = anfrage.method === 'POST' ? await rumpf(anfrage, 20_000) ?? '' : '';
+      if (pfad.startsWith('/zahlung/paymenttransaction/')) {
+        const [absender, stelle, nummer] = pfad.split('/').slice(3);
+        if (anfrage.headers['x-api-key'] !== zahlung.kopf['x-api-key'] || !anfrage.headers['x-xbezahldienste-version']) return json(403, {});
+        if (absender !== zahlung.absender || stelle !== zahlung.stelle) return json(404, {});
+        if (anfrage.method === 'POST' && nummer === undefined) {
+          const d = JSON.parse(roh) as { requestId: string; currency: string; grossAmount: number; purpose: string; redirectUrl: string; items: unknown[] };
+          if (!/^[\w-]{1,36}$/.test(d.requestId) || d.currency !== 'EUR' || !(d.grossAmount > 0) || !/^[\w\s-]{1,27}$/.test(d.purpose) || !d.items.length || !webapp.includes(new URL(d.redirectUrl).origin)) return json(400, {});
+          const z: Zahlung = { nummer: randomBytes(12).toString('hex'), betrag: d.grossAmount, zweck: d.purpose, zurueck: d.redirectUrl, stand: 'INITIAL', anfrage: d };
+          zahlungen.set(z.nummer, z);
+          return json(201, { paymentInformation: auskunft(z) });
+        }
+        const z = zahlungen.get(nummer ?? '');
+        return z && anfrage.method === 'GET' ? json(200, { paymentInformation: auskunft(z), paymentRequest: z.anfrage }) : json(404, {});
+      }
+      const z = zahlungen.get(/^\/zahlung\/seite\/(\w+)$/.exec(pfad)?.[1] ?? '');
+      if (z && anfrage.method === 'GET') return z.stand === 'INITIAL' ? zeige(200, bezahlseite(z)) : antwort.writeHead(303, { ...KOPF, location: z.zurueck }).end();
+      if (z && anfrage.headers.origin === hier) {
+        const e = new URLSearchParams(roh).get('ergebnis') ?? '';
+        if (z.stand === 'INITIAL' && Object.hasOwn(AUSGANG, e)) z.stand = AUSGANG[e as keyof typeof AUSGANG];
+        return antwort.writeHead(303, { ...KOPF, location: z.zurueck }).end();
+      }
+      return zeige(404, 'Nicht gefunden', 'text/plain; charset=utf-8');
+    })().catch(() => { if (!antwort.headersSent) json(400, {}); });
   });
-  return { server, bundid };
+  return { server, bundid, zahlung, zahlungen };
 }
 /** Verbindet die erfundenen Konten mit ihren nachgestellten Ausweisen, damit sie sich gleich anmelden können. Toni und neue Personen bleiben unverbunden. */
 export async function verknuepfe(z: Zugang): Promise<void> {

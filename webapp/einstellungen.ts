@@ -3,6 +3,7 @@ import { X509Certificate } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { BundidZugang } from './bundid.ts';
+import type { ZahlungZugang } from './zahlung.ts';
 import { stelleAus } from './zertifikat.ts';
 
 export interface Einstellungen {
@@ -12,6 +13,8 @@ export interface Einstellungen {
   protokoll: string;
   /** Die echte BundID. Ohne diese Angaben ist sie nachgestellt. */
   bundid?: BundidZugang;
+  /** Der echte Bezahldienst. */
+  zahlung?: ZahlungZugang;
 }
 type Roh = Record<string, unknown>;
 const fehler = (was: string): Error => new Error(`In einstellungen.json stimmt „${was}“ nicht. Vorlage: betrieb/einstellungen.beispiel.json`);
@@ -41,15 +44,23 @@ function leseBundid(x: unknown, ordner: string): BundidZugang {
   };
 }
 
+function leseZahlung(x: unknown): ZahlungZugang {
+  const o = objekt(x, 'zahlung', ['adresse', 'absender', 'stelle', 'kopf', 'seiten']);
+  const kopf = objekt(o['kopf'] ?? {}, 'zahlung.kopf', Object.keys((o['kopf'] ?? {}) as Roh));
+  if (!Array.isArray(o['seiten']) || !o['seiten'].length) throw fehler('zahlung.seiten');
+  return { art: 'echt', adresse: adresse(o['adresse'], 'zahlung.adresse'), absender: text(o['absender'], 'zahlung.absender'), stelle: text(o['stelle'], 'zahlung.stelle'), kopf: Object.fromEntries(Object.entries(kopf).map(([k, w]) => [k, text(w, `zahlung.kopf.${k}`)])), seiten: o['seiten'].map((s) => new URL(adresse(s, 'zahlung.seiten')).origin) };
+}
+
 export function leseEinstellungen(ordner: string): Einstellungen {
   const datei = join(ordner, 'einstellungen.json');
   let roh: unknown = {};
   try { if (existsSync(datei)) roh = JSON.parse(readFileSync(datei, 'utf8').replace(/^\uFEFF/, '')); } catch { throw new Error('einstellungen.json lässt sich nicht lesen. In Pfaden muss jeder Backslash doppelt stehen, zum Beispiel "E:\\\\Sicherungen".'); }
-  const o = objekt(roh, '', ['sicherungen', 'protokoll', 'bundid']);
+  const o = objekt(roh, '', ['sicherungen', 'protokoll', 'bundid', 'zahlung']);
   if (o['sicherungen'] !== undefined && !Array.isArray(o['sicherungen'])) throw fehler('sicherungen');
   return {
     sicherungen: ((o['sicherungen'] ?? []) as unknown[]).map((x) => pfad(x, 'sicherungen')),
     protokoll: o['protokoll'] === undefined ? join(ordner, 'protokoll') : pfad(o['protokoll'], 'protokoll'),
     ...(o['bundid'] === undefined ? {} : { bundid: leseBundid(o['bundid'], ordner) }),
+    ...(o['zahlung'] === undefined ? {} : { zahlung: leseZahlung(o['zahlung']) }),
   };
 }

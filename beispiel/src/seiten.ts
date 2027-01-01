@@ -27,6 +27,7 @@ export interface Zustand {
   funde: Fund[];
   befragungen: Befragung[];
   stimmen: Stimmen;
+  zahlung?: 'offen' | 'bezahlt' | 'gescheitert' | 'abgebrochen'; // wie die letzte Zahlung zum offenen Vorgang steht, nur in der Webapp
   nachweis: string[]; // wofür der nachgestellte Ausweis gerade bestätigt ist, je Vorgang neu
   felder: Record<string, string>; // angefangene Eingaben, nach Feld-Id
   anlagen: string[]; // angehängte Dateien als "neu:Name" oder "Aktenzeichen:Name"

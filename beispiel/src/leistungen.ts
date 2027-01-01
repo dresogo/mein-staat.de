@@ -2,6 +2,7 @@
 import { html, Html } from './html.ts';
 import { datum, euro, type Fehler } from './zuschuss.ts';
 import { ICH } from './anfrage.ts';
+import { BETRIEB } from './betrieb.ts';
 import { siehtAuftrag, type Konto } from './konten.ts';
 import { LEISTUNGEN, URKUNDEN, ergebnis, gesperrt, istLeistung, laeuft, pruefpunkte, type Auftrag, type Frage, type Fund, type LeistungId } from './leistung.ts';
 import { ausweisBox, ausweisDaten, bestaetigt } from './ausweis.ts';
@@ -99,6 +100,15 @@ export function auftrag(z: Zustand, a: Auftrag, k: Konto, f: Fehler[], heute: st
     <div class="schmal">${amt ? [angaben(z, a, true), fuersAmt(z, a, f, heute), papier] : [fuerMich(z, a, f), papier, angaben(z, a, false)]}${verlauf(a, k.seite)}</div>`;
 }
 
+function bezahlen(z: Zustand, a: Auftrag): Html {
+  const titel = `${euro(a.gebuehr)} bezahlen`;
+  if (!BETRIEB.dienste.zahlung) return box(titel, html`<p class="kern-body">Der Bezahldienst ist hier noch nicht angeschlossen. Bitte bezahlen Sie im Bürgerbüro.</p>`);
+  return box(titel, html`${z.zahlung === 'offen' && hinweis('info', 'Die Zahlung ist noch nicht bestätigt', 'Haben Sie schon bezahlt, geht es hier von selbst weiter. Haben Sie abgebrochen, machen Sie mit dem Knopf dort weiter.')}
+    ${(z.zahlung === 'gescheitert' || z.zahlung === 'abgebrochen') && hinweis('warning', z.zahlung === 'abgebrochen' ? 'Sie haben die Zahlung abgebrochen' : 'Die Zahlung hat nicht geklappt', 'Es wurde nichts abgebucht. Sie können es noch einmal versuchen.')}
+    <p class="kern-body">Sie bezahlen beim Bezahldienst der Stadt. Kontodaten geben Sie nur dort ein, nie auf dieser Seite.</p>
+    <form method="post" action="/bezahlen"><input type="hidden" name="vorgang" value="${a.id}"><button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">${z.zahlung === 'offen' ? 'Weiter bezahlen' : 'Jetzt bezahlen'}</span></button></form>
+    ${BETRIEB.dienste.zahlung === 'test' && html`<p class="neben">Der Bezahldienst ist hier nachgestellt. Es fließt kein Geld.</p>`}`);
+}
 function fuerMich(z: Zustand, a: Auftrag, f: Fehler[]): Html {
   const l = LEISTUNGEN[a.leistung];
   const zurueckziehen = html`<details class="aufgabe"><summary class="kern-title">Doch nicht nötig?</summary><p class="kern-body">Sie können zurückziehen, solange das Amt noch nicht entschieden hat.</p><div class="knoepfe">${knopf('Zurückziehen', 'l-zurueckziehen', 'secondary')}</div></details>`;
@@ -109,7 +119,7 @@ function fuerMich(z: Zustand, a: Auftrag, f: Fehler[]): Html {
       return html`${box('Rückfrage beantworten', html`<blockquote>${a.verlauf.at(-1)!.text}</blockquote>${fehlerliste(f)}${feld(z, f, 'l-antwort', 'Ihre Antwort', { mehrzeilig: true })}
         ${fehlt.length > 0 && html`<p class="kern-body"><b>Unterlagen nachreichen</b></p>${unterlagen(z, a.id, fehlt)}`}<div class="knoepfe">${knopf('Antwort senden', 'l-antworten')}</div>`)}${zurueckziehen}`;
     }
-    case 'zahlung': return box(`${euro(a.gebuehr)} bezahlen`, html`<p class="kern-body">Hier führt später ein Knopf zum Bezahldienst der Stadt. Im Beispiel fließt kein Geld, und die Seite fragt nie nach Kontodaten.</p><div class="knoepfe">${knopf('Zahlung nachstellen', 'l-zahlen')}</div>`);
+    case 'zahlung': return BETRIEB.echt ? bezahlen(z, a) : box(`${euro(a.gebuehr)} bezahlen`, html`<p class="kern-body">Hier führt später ein Knopf zum Bezahldienst der Stadt. Im Beispiel fließt kein Geld, und die Seite fragt nie nach Kontodaten.</p><div class="knoepfe">${knopf('Zahlung nachstellen', 'l-zahlen')}</div>`);
     case 'arbeit': return a.leistung === 'anspruch' ? hinweis('success', 'Bereit zum Abholen', html`<p class="kern-body">Bringen Sie Ihren Ausweis ins Bürgerbüro mit. <a class="kern-link" href="#termin-ausweis">Termin buchen</a></p>`)
       : wechsel('buerger', l.amt, a.id, a.leistung === 'urkunde' ? 'Das Standesamt druckt die Urkunde und verschickt sie.' : `Der Bauhof kommt am ${datum(a.angaben['tag']!)}.`);
     case 'zurueckgezogen': return hinweis('info', 'Zurückgezogen', 'Dieser Vorgang ist beendet. Sie können jederzeit einen neuen beginnen.');

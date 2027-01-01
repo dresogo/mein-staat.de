@@ -191,6 +191,7 @@ const AM_AUFTRAG: Record<Tat['art'], [string, string]> = {
 function auftragTun(l: Lauf, art: string): Antwort | undefined {
   const a = l.z.auftraege.find((x) => x.id === l.wo);
   if (!a || !Object.hasOwn(AM_AUFTRAG, art) || !siehtAuftrag(a, konto(l))) return;
+  if (art === 'zahlen' && BETRIEB.echt) return; // das bestätigt nur der Bezahldienst, siehe webapp/zahlung.ts
   const [feld, fehlt] = AM_AUFTRAG[art as Tat['art']];
   const f: Fehler[] = feld && !wert(l, feld) ? [{ feld, text: fehlt }] : [];
   if (art === 'annehmen' && a.leistung === 'fund') for (const [id, text] of [['k-was', 'Geben Sie eine Bezeichnung an.'], ['k-ort', 'Geben Sie den Fundort an.']] as const) if (!wert(l, id)) f.push({ feld: id, text });

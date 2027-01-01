@@ -13,6 +13,8 @@ import type { Ansicht } from './ansicht.ts';
 import { Anmeldung, geraetName, type Melder, type Wer } from './anmeldung.ts';
 import type { Datenbank } from './datenbank.ts';
 import { istZweck } from '../beispiel/src/ausweis.ts';
+import { Dienstfehler } from './holen.ts';
+import { Zahlungen, type ZahlungZugang } from './zahlung.ts';
 import { Bundid, type Ausgewiesen, type BundidZugang } from './bundid.ts';
 import { anmeldeseite, codeseite, huelle, kontoseite, nachricht, passwortseite, warnung, weiterleiten } from './seiten.ts';
 import { Abgelehnt } from './dateipruefung.ts';
@@ -92,9 +94,11 @@ export function dateien(wurzel: string): Map<string, Buffer> {
 }
 
 /** `adressen`: unter welchen Adressen die Webapp erreichbar ist, etwa http://localhost:8090. Jede andere lehnt sie ab. */
-export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer; bundid?: BundidZugang }): Server {
+export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<string, Buffer>; melder: Melder; pruefer: Pruefer; bundid?: BundidZugang; zahlung?: ZahlungZugang }): Server {
   const bundid = o.bundid && new Bundid(o.bundid);
-  BETRIEB.dienste = { ...(o.bundid ? { ausweis: o.bundid.art } : {}) };
+  BETRIEB.dienste = { ...(o.bundid ? { ausweis: o.bundid.art } : {}), ...(o.zahlung ? { zahlung: o.zahlung.art } : {}) };
+  const zahlungen = o.zahlung && new Zahlungen(o.zahlung, o.db, o.melder.alarm);
+  const nachsehen = zahlungen && setInterval(() => { zahlungen.alle().catch(() => {}); }, 60_000).unref();
   const anmeldung = new Anmeldung(o.db.tor, o.melder);
   setInterval(() => { anmeldung.aufraeumen().catch(() => {}); o.db.tor`select anhaenge_aufraeumen()`.catch(() => {}); }, 60_000).unref();
   const sicher = o.adressen.every((a) => a.startsWith('https:'));
@@ -140,6 +144,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
       if (w.nachweis.length) await anmeldung.setzeNachweis(w, []);
       w.nachweis = [];
     }
+    if (!e.tun && !w.rolle && /^an-\d{3,12}$/.test(e.wo)) await zahlungen?.pruefe(e.wo);
     const kopie = e.tun?.was === 'kopieren';
     if (kopie) delete e.tun;
     const { z, antwort, vorgang } = await bearbeite(o.db.app, w, e);
@@ -252,6 +257,10 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
             return grund ? zeige(403, nachricht('Das hat nicht geklappt', BUNDID[grund], grund === 'unverbunden' ? '/#konto' : `/#${f.wo}`, 'Zurück'), aus) : gehe(`/#${f.wo}`, aus);
           });
         }
+        if (pfad === '/zurueck') { // vom Bezahldienst. Die Adresse sagt nur, welcher Vorgang wieder aufgehen soll, nicht, ob bezahlt ist.
+          const v = new URL(anfrage.url!, adresse).searchParams.get('v') ?? '';
+          return zeige(200, weiterleiten('Zurück zu Ihrem Antrag', VORGANG.test(v) ? `/#${v}` : '/'));
+        }
         if (pfad !== '/') return text(404, 'Nicht gefunden');
         const w = await anmeldung.wer(schluessel, true);
         return zeige(200, w === 'code' ? codeseite() : w ? huelle(w) : anmeldeseite());
@@ -292,7 +301,7 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         return a ? sende(200, JSON.stringify(a), { 'content-type': 'application/json' }) : text(401, 'Bitte melden Sie sich an.');
       }
 
-      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden', '/passwort', '/geraet', ...(bundid ? ['/bundid'] : [])].includes(pfad)) return text(404, 'Nicht gefunden');
+      if (!['/anmelden', '/code', '/abmelden', '/ueberall-abmelden', '/passwort', '/geraet', ...(bundid ? ['/bundid'] : []), ...(zahlungen ? ['/bezahlen'] : [])].includes(pfad)) return text(404, 'Nicht gefunden');
       if (!typ.startsWith('application/x-www-form-urlencoded')) return text(415, 'Falsches Format');
       const roh = await rumpf(anfrage, HOECHSTENS.formular);
       if (roh === undefined) return text(413, 'Die Eingabe ist zu lang.');
@@ -310,6 +319,19 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
         if (zweck !== 'anmelden') { const w = await anmeldung.wer(schluessel); if (!(w instanceof Object) || !w.ich) return gehe('/'); }
         const weg = randomBytes(32).toString('base64url');
         return zeige(200, weiterleiten('Weiter zur BundID', await bundid.beginne(adresse, weg, { zweck, wo })), { 'set-cookie': wegCookie(weg) });
+      }
+      if (zahlungen && pfad === '/bezahlen') {
+        if (zuVieleSitzung(schluessel)) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
+        const v = feld('vorgang');
+        if (!/^an-\d{3,12}$/.test(v)) return text(400, 'Das geht so nicht.');
+        return await nacheinander(schluessel, async () => {
+          const w = await anmeldung.wer(schluessel);
+          if (!(w instanceof Object) || !w.ich) return gehe('/');
+          try {
+            const seite = await zahlungen.beginne(w, v, `${adresse}/zurueck?v=${v}`);
+            return seite ? zeige(200, weiterleiten('Weiter zum Bezahldienst', seite)) : gehe(`/#${v}`);
+          } catch (f) { if (!(f instanceof Dienstfehler)) throw f; return zeige(502, nachricht('Der Bezahldienst antwortet nicht', 'Es wurde nichts abgebucht. Bitte versuchen Sie es in ein paar Minuten noch einmal.', `/#${v}`, 'Zurück zum Antrag')); }
+        });
       }
       if (pfad === '/passwort' || pfad === '/geraet') {
         if (zuVieleSitzung(schluessel)) return text(429, 'Zu viele Aufrufe. Bitte warten Sie eine Minute.');
@@ -341,5 +363,6 @@ export function webapp(o: { db: Datenbank; adressen: string[]; dateien: Map<stri
     });
   });
   server.maxConnections = 500;
+  server.on('close', () => clearInterval(nachsehen || undefined));
   return server;
 }

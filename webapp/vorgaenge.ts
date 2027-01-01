@@ -45,7 +45,7 @@ async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
   const buerger = !w.rolle;
   const maengel = art<Mangel>('mm');
 
-  const [mit, zahl, fremde, zeiten, topf, funde, befragungen, dabei, urne, seiten, suchen, plattform, vorlieben, anhaenge] = await Promise.all([
+  const [mit, zahl, fremde, zeiten, topf, funde, befragungen, dabei, urne, seiten, suchen, plattform, vorlieben, anhaenge, zahlung] = await Promise.all([
     zusatz(buerger || maengel.length > 0, () => sql<{ mangel: string; inhaber: string }[]>`select mangel, inhaber from mitgemeldet`),
     zusatz(buerger && maengel.length > 0, () => sql<{ mangel: string; zahl: number }[]>`select mangel, zahl from mitgemeldet_zahl where mangel = any(${maengel.map((m) => m.id)})`),
     zusatz(buerger, () => sql<{ id: string; art: string; stand: Mangel['stand']; stelle: Mangel['stelle']; frei: NonNullable<Mangel['frei']>; von: string; zuletzt: string; mit: number }[]>`select * from maengel_oeffentlich where not id = any(${maengel.map((m) => m.id)})`),
@@ -63,6 +63,7 @@ async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
     zusatz(buerger, () => sql<{ ausgeblendet: string[] }[]>`select ausgeblendet from vorlieben where inhaber = ${w.ich!}`),
     // Angehängtes zu dem Vorgang, der gerade offen ist, und was noch an einem Formular wartet.
     sql<Datei[]>`select id, vorgang, platz, art, name, groesse, geprueft from anhaenge where vorgang = ${e.wo} or (vorgang is null and inhaber is not distinct from ${w.rolle ? null : fuer === 'verein' ? w.verein!.id : w.ich!}) order by id`,
+    zusatz(buerger && e.wo.startsWith('an-'), () => sql<{ stand: NonNullable<Zustand['zahlung']> }[]>`select stand from zahlungen where vorgang = ${e.wo} order by id desc limit 1`),
   ]);
   // Gleiche Namen an einem Vorgang bekommen eine Nummer, sonst wäre unklar, welche Datei zu welcher Nachricht gehört.
   const vergeben = new Set(anhaenge.filter((d) => d.vorgang).map((d) => d.name));
@@ -89,7 +90,7 @@ async function lade(sql: Tx, w: Wer, e: Eingabe): Promise<Zustand> {
     stimmen: { teilnahme: Object.fromEntries(befragungen.map((b) => [b.daten.id, dabei.filter((d) => d.befragung === b.daten.id).map((d) => d.inhaber)])), urne: Object.fromEntries(befragungen.map((b) => [b.daten.id, stand(b.daten.id)])) },
     nachweis: w.nachweis, felder: { ...e.felder }, anlagen: [...new Set(dateien.filter((d) => !d.vorgang).map(schluesselVon))], dateien, geaendert: seiten.map((s) => s.daten), suchen: [...suchen],
     zeiten: plattform[0]?.daten ?? standardZeiten(), belegt: zeiten.map((x) => x.zeit), ausgeblendet: vorlieben[0]?.ausgeblendet ?? [],
-    fuer, rolle: w.rolle ?? 'buero',
+    ...(zahlung[0] ? { zahlung: zahlung[0].stand } : {}), fuer, rolle: w.rolle ?? 'buero',
     inhaber: { ich: w.ich ?? '', verein: w.verein?.id ?? '' }, person: { geboren: w.geboren, anschrift: w.anschrift },
   };
 }
