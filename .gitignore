@@ -1,6 +1,7 @@
 node_modules/
 dist/
 ftp/
+/server/
 .env
 .env.*
 *.pem
